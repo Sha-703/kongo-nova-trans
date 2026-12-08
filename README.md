@@ -1,0 +1,219 @@
+# Kongo Nova Trans
+
+**Dépôts, sorties & véhicules** — application web (PWA) multi-garage pour suivre les dépôts et les sorties des dépositaires et gérer un parc de véhicules, en **FC** et en **USD**.
+
+- **Patron** : compte email / mot de passe, tableau de bord en temps réel, dépositaires, véhicules, sorties, historique, export CSV.
+- **Dépositaire** : aucun compte email. Il ouvre un **lien personnel**, saisit un **code à 4–6 chiffres**, puis enregistre ses dépôts **et ses sorties**.
+- **Multi-tenant** : chaque garage est isolé par les règles de sécurité (RLS) de Supabase.
+- **Sans build** : HTML / CSS / JavaScript statiques. Aucun Node.js ni Python requis.
+
+---
+
+## 1. Ce dont tu as besoin
+
+| Élément | Rôle | Coût |
+| --- | --- | --- |
+| **Supabase** | Base de données, authentification, temps réel | Gratuit au départ |
+| **Hébergement statique** | Sert les fichiers de l'application (HTTPS) | Gratuit (Netlify, Vercel, Cloudflare Pages, GitHub Pages) |
+
+> **Les données sont stockées chez Supabase, pas dans le navigateur.** Une fois hébergée, l'application reste consultable depuis n'importe quel appareil, à tout moment, tant que le site est en ligne et le projet Supabase actif.
+
+---
+
+## 2. Créer le projet Supabase
+
+1. Va sur [supabase.com](https://supabase.com) → **New project**.
+2. Choisis un nom (ex. `kongo-nova-trans`), un mot de passe de base de données, et une région proche (ex. `Europe`).
+3. Ouvre **SQL Editor → New query**.
+4. Copie **tout** le contenu de [`supabase/schema.sql`](supabase/schema.sql), colle-le, puis clique sur **Run**.
+   - Le script crée les tables, les index, les règles RLS, les fonctions (RPC) et active le temps réel.
+   - Il peut être relancé sans danger : il ne supprime aucune donnée.
+   - **Base déjà installée avant l'ajout des sorties ?** Exécute une seule fois [`supabase/upgrade-sorties.sql`](supabase/upgrade-sorties.sql) : il ajoute la table `withdrawals` et met à jour les fonctions concernées.
+5. Va dans **Project Settings → API** et copie :
+   - **Project URL** (ex. `https://abcdefgh.supabase.co`)
+   - **anon public** key
+
+> ⚠️ N'utilise **jamais** la clé `service_role` dans l'application. La clé `anon public` est faite pour être publique : ce sont les règles RLS qui protègent les données.
+
+### Authentification par email
+
+- **Pour tester tout de suite** : désactive la confirmation d'email dans **Authentication → Sign In / Providers → Email → Confirm email**.
+- **Pour garder la confirmation** : renseigne **Authentication → URL Configuration** :
+  - **Site URL** : l'adresse finale de ton site (ex. `https://kongo-nova-trans.netlify.app/`)
+  - **Redirect URLs** : la même adresse, et `http://localhost:5173/` pour les tests locaux.
+
+---
+
+## 3. Configurer l'application
+
+### Option A — recommandée : configurer une fois pour toutes
+
+Ouvre [`js/config.js`](js/config.js) et remplis :
+
+```js
+export const DEFAULT_CONFIG = {
+  url: 'https://TON-PROJET.supabase.co',
+  anonKey: 'COLLE_ICI_LA_CLE_ANON_PUBLIC'
+};
+```
+
+Ainsi, **tous les appareils** (patron comme dépositaires) fonctionnent sans écran de configuration.
+
+### Option B — laisser vide
+
+L'application affiche un écran **Configuration Supabase** au premier lancement. La configuration est enregistrée dans le navigateur de l'appareil.
+
+Les liens de dépositaire générés embarquent automatiquement la configuration publique (`?c=…`) : un dépositaire qui n'a jamais ouvert l'application peut donc utiliser son lien directement.
+
+> Dans les deux cas, la clé `anon` est publique par conception. Ne mets jamais la clé `service_role` ici.
+
+---
+
+## 4. Tester en local (Windows, sans installation)
+
+Le dossier contient un petit serveur PowerShell :
+
+```powershell
+powershell -ExecutionPolicy Bypass -File serve.ps1
+```
+
+Puis ouvre **http://localhost:5173**.
+
+- Ne double-clique **pas** sur `index.html` : le service worker et les modules JavaScript ont besoin d'un vrai serveur (`file://` ne fonctionne pas).
+- Le service worker et l'installation PWA fonctionnent sur `localhost`.
+
+### Scénario de test complet
+
+1. Crée un compte patron, puis un garage (nom + devise).
+2. Ajoute un dépositaire → copie son lien et son code.
+3. Ouvre le lien dans une fenêtre de navigation privée (ou sur un téléphone) → saisis le code.
+4. Enregistre un dépôt : il doit apparaître **immédiatement** sur le tableau de bord du patron.
+5. Enregistre une **sortie** avec description : elle doit apparaître immédiatement, et le **solde** diminuer.
+6. Depuis le patron, crée aussi un dépôt et une sortie (avec ou sans dépositaire).
+7. Ajoute un véhicule, associe-le à un mouvement, puis exporte l'historique en CSV.
+
+---
+
+## 5. Héberger l'application (obligatoire pour un usage réel)
+
+Oui : l'application doit être **en ligne** pour que les liens des dépositaires fonctionnent à tout moment. L'hébergement ne stocke pas les données ; il sert seulement les fichiers. Les données restent dans Supabase.
+
+### Netlify Drop (le plus simple)
+
+1. Va sur [app.netlify.com/drop](https://app.netlify.com/drop).
+2. Glisse-dépose **le dossier complet** du projet (avec `index.html` à la racine).
+3. Netlify fournit immédiatement une adresse HTTPS du type `https://xxxx.netlify.app`.
+4. Crée un compte gratuit pour conserver le site et pouvoir le mettre à jour.
+5. Dans Supabase → **Authentication → URL Configuration**, mets cette adresse en **Site URL** et ajoute-la aux **Redirect URLs**.
+
+### Autres hébergeurs gratuits
+
+- **Vercel** : import du dossier / dépôt, aucune configuration spéciale.
+- **Cloudflare Pages** : upload direct ou dépôt Git.
+- **GitHub Pages** : pousser les fichiers dans un dépôt, activer Pages. HTTPS inclus.
+
+Le routage utilise le `#` (`#/dashboard`, `#/join/…`) : **aucune règle de réécriture** n'est nécessaire.
+
+### Mettre à jour le site
+
+Après une modification, renvoie simplement le dossier sur Netlify (drag & drop) ou pousse sur Git. Le service worker charge la nouvelle version en priorité (réseau d'abord).
+
+---
+
+## 6. Installer l'application (PWA)
+
+- **Android / Chrome** : menu ⋮ → **Installer l'application** (ou « Ajouter à l'écran d'accueil »).
+- **iPhone / Safari** : bouton **Partager** → **Sur l'écran d'accueil**.
+- **Ordinateur (Chrome / Edge)** : icône d'installation dans la barre d'adresse.
+
+L'application s'ouvre alors en plein écran, comme une application native. Le mode hors-ligne affiche l'interface, mais les nouvelles données nécessitent Internet.
+
+---
+
+## 7. Utilisation
+
+### Patron
+
+1. **Créer un compte** (email + mot de passe).
+2. **Créer le garage** : nom + devise par défaut (USD ou FC).
+3. **Dépositaires** : « Nouveau dépositaire » → nom, téléphone, code → partage du lien via WhatsApp.
+4. **Véhicules** : plaque, modèle, statut, tarif journalier.
+5. **Tableau de bord** : dépôts, sorties, solde et mouvements du jour, derniers mouvements, top collecteurs.
+6. **Historique** : recherche, filtres (type, devise, période), export CSV.
+7. **Nouveau dépôt** : encaissement manuel possible, avec ou sans dépositaire.
+8. **Nouvelle sortie** : dépense (carburant, réparation, salaire…), description obligatoire, avec ou sans dépositaire.
+
+### Dépositaire
+
+1. Ouvre le lien reçu.
+2. Saisit son code d'accès.
+3. Choisit **Dépôt** ou **Sortie** :
+   - dépôt : montant, devise (USD ou FC), véhicule et note facultatifs ;
+   - sortie : montant, devise, **description obligatoire**, véhicule facultatif.
+4. Enregistre : le mouvement apparaît aussitôt chez le patron.
+5. Consulte son solde (dépôts − sorties) et ses derniers mouvements, puis peut se déconnecter.
+
+---
+
+## 8. Sécurité et limites
+
+- **Isolation des garages** : toutes les tables sont protégées par RLS via `owns_tenant()`. Un patron ne voit que ses données.
+- **Dépositaires sans compte** : ils accèdent uniquement via des fonctions `SECURITY DEFINER` (RPC), jamais directement aux tables.
+- **Code d'accès** : stocké en clair pour que le patron puisse le réafficher. Après **8 essais erronés**, le compte est bloqué **5 minutes**.
+- **Sessions dépositaire** : valables 30 jours. Changer le code ou désactiver le dépositaire coupe les sessions.
+- **Montants** : `numeric(14,2)`, totaux **séparés par devise** (pas de conversion automatique).
+- **Historique** : l'interface charge les **500 dépôts et 500 sorties les plus récents** ; les statistiques globales (`tenant_stats`) portent sur tout l'historique.
+- **Solde** : calculé séparément par devise (dépôts − sorties), sans conversion automatique.
+- **Supabase Free** : un projet **inactif 7 jours** peut être mis en pause (les données sont conservées, réactivation possible pendant 1 an). Pour une disponibilité permanente sans surprise, passe au plan Pro ou génère une activité régulière. Voir [la documentation Supabase](https://supabase.com/docs/guides/platform/project-pausing).
+- **Service worker** : stratégie « réseau d'abord », cache en secours hors-ligne. En cas de mise à jour, incrémente `VERSION` dans [`sw.js`](sw.js).
+
+---
+
+## 9. Structure du projet
+
+```
+index.html                Coque de l'application (boot, modales, toasts)
+styles.css                Design system complet (clair/sombre, responsive)
+manifest.webmanifest      Manifest PWA (icônes, raccourcis, thème)
+sw.js                     Service worker (cache hors-ligne)
+serve.ps1                 Serveur local Windows (PowerShell)
+
+js/
+  app.js                  Amorçage, routage par hash, écran de configuration
+  config.js               URL + clé Supabase (localStorage ou DEFAULT_CONFIG)
+  db.js                   Client Supabase (singleton)
+  auth.js                 Connexion / inscription du patron
+  owner.js                Espace patron (dashboard, dépositaires, véhicules…)
+  depositor.js            Espace dépositaire (code, dépôts, sorties)
+  ui.js                   Formatage FR, toasts, modales, icônes, export CSV
+
+supabase/schema.sql       Schéma complet : tables, RLS, RPC, temps réel
+supabase/upgrade-sorties.sql  Mise à niveau : ajoute les sorties à une base existante
+vendor/supabase.js        Librairie Supabase (UMD, chargée localement)
+icons/                    Icônes PWA (192, 512, maskable, Apple)
+tools/make-icons.ps1      Regénère les icônes PNG (PowerShell / GDI+)
+```
+
+---
+
+## 10. Dépannage
+
+| Problème | Cause probable / solution |
+| --- | --- |
+| « Impossible de charger vos données » | Le script SQL n'a pas été exécuté, ou l'URL / la clé `anon` est incorrecte. |
+| « Email ou mot de passe incorrect » | La confirmation d'email est activée : confirme l'adresse, ou désactive-la dans Supabase. |
+| Connexion OK mais écran de configuration du garage | Le script SQL n'a pas créé les tables, ou le compte n'a pas encore de garage. |
+| Les dépôts n'arrivent pas en direct | Vérifie que `deposits` est dans la publication `supabase_realtime`, puis recharge la page. |
+| Les sorties n'arrivent pas en direct | Vérifie que `withdrawals` est dans la publication `supabase_realtime` (le script `upgrade-sorties.sql` s'en charge). |
+| « Could not find the table 'public.withdrawals' » | La mise à niveau des sorties n'a pas été exécutée : lance `supabase/upgrade-sorties.sql` dans le SQL Editor. |
+| Le lien dépositaire ouvre l'écran de configuration | Lien généré avant la mise à jour : régénère-le, ou remplis `DEFAULT_CONFIG` dans `js/config.js`. |
+| L'installation PWA n'est pas proposée | Le site doit être en **HTTPS** (ou `localhost`). Sur iPhone, passer par Safari → Partager. |
+| Une ancienne version s'affiche | Recharge deux fois, ou vide le cache du site. Incrémente `VERSION` dans `sw.js` après une mise à jour. |
+
+---
+
+## 11. État du projet
+
+L'application est complète et fonctionnelle sur un projet Supabase réel : dépôts, sorties, solde, véhicules, dépositaires, temps réel et export CSV.
+
+Prochaines étapes possibles : remplir `DEFAULT_CONFIG`, déployer sur Netlify, puis utiliser le parcours complet patron + dépositaire sur téléphone.

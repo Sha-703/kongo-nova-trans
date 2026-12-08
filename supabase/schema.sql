@@ -1,0 +1,773 @@
+-- ============================================================================
+--  Kongo Nova Trans — Schéma de base de données (Supabase / PostgreSQL)
+--
+--  Comment l'installer :
+--    1. Créez un projet sur https://supabase.com
+--    2. Ouvrez « SQL Editor » → « New query »
+--    3. Collez TOUT ce fichier, puis cliquez sur « Run »
+--
+--  Le script est ré-exécutable sans danger (il ne supprime aucune donnée).
+-- ============================================================================
+
+-- ---------------------------------------------------------------------------
+-- 1. TABLES
+-- ---------------------------------------------------------------------------
+
+-- Une entreprise (tenant). Chaque patron est propriétaire de ses données.
+create table if not exists public.tenants (
+  id               uuid primary key default gen_random_uuid(),
+  owner_id         uuid not null references auth.users (id) on delete cascade,
+  name             text not null,
+  default_currency text not null default 'USD' check (default_currency in ('USD', 'FC')),
+  created_at       timestamptz not null default now()
+);
+
+-- Les véhicules du parc.
+create table if not exists public.vehicles (
+  id         uuid primary key default gen_random_uuid(),
+  tenant_id  uuid not null references public.tenants (id) on delete cascade,
+  plate      text not null,
+  model      text,
+  status     text not null default 'available'
+             check (status in ('available', 'rented', 'maintenance')),
+  daily_rate numeric(14, 2) not null default 0 check (daily_rate >= 0),
+  created_at timestamptz not null default now()
+);
+
+-- Les dépositaires : ils se connectent avec un lien + un code, sans e-mail.
+create table if not exists public.depositors (
+  id              uuid primary key default gen_random_uuid(),
+  tenant_id       uuid not null references public.tenants (id) on delete cascade,
+  name            text not null,
+  phone           text,
+  token           uuid not null unique default gen_random_uuid(),
+  access_code     text not null,
+  active          boolean not null default true,
+  failed_attempts integer not null default 0,
+  locked_until    timestamptz,
+  created_at      timestamptz not null default now()
+);
+
+-- Les dépôts (entrées d'argent).
+create table if not exists public.deposits (
+  id           uuid primary key default gen_random_uuid(),
+  tenant_id    uuid not null references public.tenants (id) on delete cascade,
+  depositor_id uuid references public.depositors (id) on delete set null,
+  vehicle_id   uuid references public.vehicles (id) on delete set null,
+  amount       numeric(14, 2) not null check (amount > 0),
+  currency     text not null check (currency in ('USD', 'FC')),
+  note         text,
+  created_at   timestamptz not null default now()
+);
+
+-- Les sorties (dépenses) : carburant, réparations, salaires…
+create table if not exists public.withdrawals (
+  id           uuid primary key default gen_random_uuid(),
+  tenant_id    uuid not null references public.tenants (id) on delete cascade,
+  depositor_id uuid references public.depositors (id) on delete set null,
+  vehicle_id   uuid references public.vehicles (id) on delete set null,
+  amount       numeric(14, 2) not null check (amount > 0),
+  currency     text not null check (currency in ('USD', 'FC')),
+  description  text not null,
+  created_at   timestamptz not null default now()
+);
+
+-- Sessions des dépositaires (jetons générés après saisie du bon code).
+create table if not exists public.depositor_sessions (
+  token        uuid primary key default gen_random_uuid(),
+  depositor_id uuid not null references public.depositors (id) on delete cascade,
+  created_at   timestamptz not null default now(),
+  expires_at   timestamptz not null default now() + interval '30 days'
+);
+
+-- ---------------------------------------------------------------------------
+-- 2. INDEX
+-- ---------------------------------------------------------------------------
+
+create index if not exists tenants_owner_idx            on public.tenants (owner_id);
+create index if not exists vehicles_tenant_idx           on public.vehicles (tenant_id);
+create index if not exists depositors_tenant_idx         on public.depositors (tenant_id);
+create index if not exists depositor_sessions_dep_idx    on public.depositor_sessions (depositor_id);
+create index if not exists deposits_tenant_created_idx   on public.deposits (tenant_id, created_at desc);
+create index if not exists deposits_depositor_idx        on public.deposits (depositor_id);
+create index if not exists deposits_tenant_currency_idx  on public.deposits (tenant_id, currency);
+create index if not exists withdrawals_tenant_created_idx  on public.withdrawals (tenant_id, created_at desc);
+create index if not exists withdrawals_depositor_idx       on public.withdrawals (depositor_id);
+create index if not exists withdrawals_tenant_currency_idx on public.withdrawals (tenant_id, currency);
+
+-- ---------------------------------------------------------------------------
+-- 3. FONCTIONS UTILITAIRES
+-- ---------------------------------------------------------------------------
+
+-- Vrai si l'utilisateur connecté (auth.uid) possède bien ce tenant.
+create or replace function public.owns_tenant(p_tenant uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.tenants
+    where id = p_tenant and owner_id = auth.uid()
+  );
+$$;
+
+-- Résout une session dépositaire valide (usage interne uniquement).
+create or replace function public.depositor_from_session(p_session uuid)
+returns public.depositors
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  d public.depositors;
+begin
+  select dep.* into d
+  from public.depositor_sessions s
+  join public.depositors dep on dep.id = s.depositor_id
+  where s.token = p_session
+    and s.expires_at > now();
+
+  if d.id is null then
+    raise exception 'Session expirée. Reconnectez-vous avec votre code.' using errcode = 'P0001';
+  end if;
+
+  if not d.active then
+    raise exception 'Ce compte dépositaire est désactivé.' using errcode = 'P0001';
+  end if;
+
+  return d;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- 4. SÉCURITÉ (RLS)
+-- ---------------------------------------------------------------------------
+
+alter table public.tenants            enable row level security;
+alter table public.vehicles           enable row level security;
+alter table public.depositors         enable row level security;
+alter table public.deposits           enable row level security;
+alter table public.withdrawals        enable row level security;
+alter table public.depositor_sessions enable row level security;
+
+-- Tenants : seul le propriétaire.
+drop policy if exists tenants_select on public.tenants;
+create policy tenants_select on public.tenants
+  for select to authenticated using (owner_id = auth.uid());
+
+drop policy if exists tenants_insert on public.tenants;
+create policy tenants_insert on public.tenants
+  for insert to authenticated with check (owner_id = auth.uid());
+
+drop policy if exists tenants_update on public.tenants;
+create policy tenants_update on public.tenants
+  for update to authenticated
+  using (owner_id = auth.uid()) with check (owner_id = auth.uid());
+
+drop policy if exists tenants_delete on public.tenants;
+create policy tenants_delete on public.tenants
+  for delete to authenticated using (owner_id = auth.uid());
+
+-- Véhicules : propriétaire du tenant.
+drop policy if exists vehicles_all on public.vehicles;
+create policy vehicles_all on public.vehicles
+  for all to authenticated
+  using (public.owns_tenant(tenant_id))
+  with check (public.owns_tenant(tenant_id));
+
+-- Dépositaires : lecture par le propriétaire (création/modif via fonctions).
+drop policy if exists depositors_select on public.depositors;
+create policy depositors_select on public.depositors
+  for select to authenticated using (public.owns_tenant(tenant_id));
+
+-- Dépôts : le propriétaire gère tout. Les dépositaires passent par les RPC.
+drop policy if exists deposits_all on public.deposits;
+create policy deposits_all on public.deposits
+  for all to authenticated
+  using (public.owns_tenant(tenant_id))
+  with check (public.owns_tenant(tenant_id));
+
+-- Sorties : même règle que les dépôts (le dépositaire passe par les RPC).
+drop policy if exists withdrawals_all on public.withdrawals;
+create policy withdrawals_all on public.withdrawals
+  for all to authenticated
+  using (public.owns_tenant(tenant_id))
+  with check (public.owns_tenant(tenant_id));
+
+-- Sessions : aucune politique → accès direct interdit à tous.
+
+-- ---------------------------------------------------------------------------
+-- 5. DROITS
+-- ---------------------------------------------------------------------------
+
+revoke all on public.depositor_sessions from anon, authenticated;
+revoke insert, update, delete on public.depositors from anon, authenticated;
+grant select on public.depositors to authenticated;
+
+grant select, insert, update, delete on public.tenants  to authenticated;
+grant select, insert, update, delete on public.vehicles to authenticated;
+grant select, insert, update, delete on public.deposits to authenticated;
+grant select, insert, update, delete on public.withdrawals to authenticated;
+
+revoke execute on function public.depositor_from_session(uuid) from public;
+grant  execute on function public.owns_tenant(uuid) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 6. RPC — ESPACE DÉPOSITAIRE (accessibles sans compte)
+-- ---------------------------------------------------------------------------
+
+-- Connexion avec le lien (token) + code d'accès.
+create or replace function public.depositor_login(p_token uuid, p_code text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  d public.depositors;
+  v_session uuid;
+  t public.tenants;
+begin
+  select * into d from public.depositors where token = p_token;
+
+  if d.id is null then
+    raise exception 'Lien invalide. Demandez un nouveau lien au propriétaire.' using errcode = 'P0001';
+  end if;
+
+  if not d.active then
+    raise exception 'Ce compte est désactivé. Contactez le propriétaire.' using errcode = 'P0001';
+  end if;
+
+  if d.locked_until is not null and d.locked_until > now() then
+    raise exception 'Trop de tentatives. Réessayez dans quelques minutes.' using errcode = 'P0001';
+  end if;
+
+  if d.access_code is distinct from btrim(coalesce(p_code, '')) then
+    if d.failed_attempts + 1 >= 8 then
+      update public.depositors
+         set failed_attempts = 0,
+             locked_until = now() + interval '5 minutes'
+       where id = d.id;
+    else
+      update public.depositors
+         set failed_attempts = failed_attempts + 1
+       where id = d.id;
+    end if;
+    raise exception 'Code incorrect.' using errcode = 'P0001';
+  end if;
+
+  update public.depositors
+     set failed_attempts = 0, locked_until = null
+   where id = d.id;
+
+  insert into public.depositor_sessions (depositor_id)
+  values (d.id)
+  returning token into v_session;
+
+  select * into t from public.tenants where id = d.tenant_id;
+
+  return jsonb_build_object(
+    'session', v_session,
+    'depositor', jsonb_build_object('id', d.id, 'name', d.name),
+    'tenant', jsonb_build_object('name', t.name, 'default_currency', t.default_currency)
+  );
+end;
+$$;
+
+-- Données de l'espace dépositaire.
+create or replace function public.depositor_home(p_session uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  d public.depositors;
+  t public.tenants;
+  v_vehicles jsonb;
+  v_recent jsonb;
+  v_recent_out jsonb;
+  v_total_usd numeric;
+  v_total_fc numeric;
+  v_count integer;
+  v_out_usd numeric;
+  v_out_fc numeric;
+  v_out_count integer;
+begin
+  d := public.depositor_from_session(p_session);
+  select * into t from public.tenants where id = d.tenant_id;
+
+  select coalesce(jsonb_agg(x order by x->>'plate'), '[]'::jsonb) into v_vehicles
+  from (
+    select jsonb_build_object('id', id, 'plate', plate, 'model', model, 'status', status) as x
+    from public.vehicles
+    where tenant_id = d.tenant_id
+  ) v;
+
+  select coalesce(jsonb_agg(r order by created_at desc), '[]'::jsonb) into v_recent
+  from (
+    select jsonb_build_object(
+             'id', dep.id,
+             'amount', dep.amount,
+             'currency', dep.currency,
+             'note', dep.note,
+             'vehicle_id', dep.vehicle_id,
+             'vehicle_plate', veh.plate,
+             'created_at', dep.created_at
+           ) as r,
+           dep.created_at
+    from public.deposits dep
+    left join public.vehicles veh on veh.id = dep.vehicle_id
+    where dep.depositor_id = d.id
+    order by dep.created_at desc
+    limit 30
+  ) q;
+
+  select coalesce(jsonb_agg(o order by created_at desc), '[]'::jsonb) into v_recent_out
+  from (
+    select jsonb_build_object(
+             'id', w.id,
+             'amount', w.amount,
+             'currency', w.currency,
+             'description', w.description,
+             'vehicle_id', w.vehicle_id,
+             'vehicle_plate', veh.plate,
+             'created_at', w.created_at
+           ) as o,
+           w.created_at
+    from public.withdrawals w
+    left join public.vehicles veh on veh.id = w.vehicle_id
+    where w.depositor_id = d.id
+    order by w.created_at desc
+    limit 30
+  ) q2;
+
+  select coalesce(sum(amount) filter (where currency = 'USD'), 0) into v_total_usd
+  from public.deposits where depositor_id = d.id;
+  select coalesce(sum(amount) filter (where currency = 'FC'), 0) into v_total_fc
+  from public.deposits where depositor_id = d.id;
+  select count(*) into v_count
+  from public.deposits where depositor_id = d.id;
+
+  select coalesce(sum(amount) filter (where currency = 'USD'), 0) into v_out_usd
+  from public.withdrawals where depositor_id = d.id;
+  select coalesce(sum(amount) filter (where currency = 'FC'), 0) into v_out_fc
+  from public.withdrawals where depositor_id = d.id;
+  select count(*) into v_out_count
+  from public.withdrawals where depositor_id = d.id;
+
+  return jsonb_build_object(
+    'depositor', jsonb_build_object('id', d.id, 'name', d.name),
+    'tenant', jsonb_build_object('name', t.name, 'default_currency', t.default_currency),
+    'vehicles', v_vehicles,
+    'totals', jsonb_build_object('USD', v_total_usd, 'FC', v_total_fc),
+    'count', v_count,
+    'recent', v_recent,
+    'withdrawal_totals', jsonb_build_object('USD', v_out_usd, 'FC', v_out_fc),
+    'withdrawal_count', v_out_count,
+    'recent_withdrawals', v_recent_out
+  );
+end;
+$$;
+
+-- Enregistrement d'un dépôt par le dépositaire.
+create or replace function public.depositor_add_deposit(
+  p_session  uuid,
+  p_amount   numeric,
+  p_currency text,
+  p_vehicle  uuid default null,
+  p_note     text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  d public.depositors;
+  v_amount numeric;
+  v_row public.deposits;
+begin
+  d := public.depositor_from_session(p_session);
+
+  v_amount := round(coalesce(p_amount, 0)::numeric, 2);
+  if v_amount <= 0 or v_amount > 1000000000000 then
+    raise exception 'Montant invalide.' using errcode = 'P0001';
+  end if;
+
+  if p_currency not in ('USD', 'FC') then
+    raise exception 'Devise invalide.' using errcode = 'P0001';
+  end if;
+
+  if p_vehicle is not null and not exists (
+    select 1 from public.vehicles
+    where id = p_vehicle and tenant_id = d.tenant_id
+  ) then
+    raise exception 'Véhicule inconnu.' using errcode = 'P0001';
+  end if;
+
+  insert into public.deposits (tenant_id, depositor_id, vehicle_id, amount, currency, note)
+  values (
+    d.tenant_id,
+    d.id,
+    p_vehicle,
+    v_amount,
+    p_currency,
+    nullif(btrim(coalesce(p_note, '')), '')
+  )
+  returning * into v_row;
+
+  return jsonb_build_object(
+    'id', v_row.id,
+    'amount', v_row.amount,
+    'currency', v_row.currency,
+    'note', v_row.note,
+    'created_at', v_row.created_at
+  );
+end;
+$$;
+
+-- Enregistrement d'une sortie (dépense) par le dépositaire.
+create or replace function public.depositor_add_withdrawal(
+  p_session     uuid,
+  p_amount      numeric,
+  p_currency    text,
+  p_description text,
+  p_vehicle     uuid default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  d public.depositors;
+  v_amount numeric;
+  v_description text;
+  v_row public.withdrawals;
+begin
+  d := public.depositor_from_session(p_session);
+
+  v_amount := round(coalesce(p_amount, 0)::numeric, 2);
+  if v_amount <= 0 or v_amount > 1000000000000 then
+    raise exception 'Montant invalide.' using errcode = 'P0001';
+  end if;
+
+  if p_currency not in ('USD', 'FC') then
+    raise exception 'Devise invalide.' using errcode = 'P0001';
+  end if;
+
+  v_description := nullif(btrim(coalesce(p_description, '')), '');
+  if v_description is null then
+    raise exception 'La description de la sortie est obligatoire.' using errcode = 'P0001';
+  end if;
+
+  if p_vehicle is not null and not exists (
+    select 1 from public.vehicles
+    where id = p_vehicle and tenant_id = d.tenant_id
+  ) then
+    raise exception 'Véhicule inconnu.' using errcode = 'P0001';
+  end if;
+
+  insert into public.withdrawals (tenant_id, depositor_id, vehicle_id, amount, currency, description)
+  values (
+    d.tenant_id,
+    d.id,
+    p_vehicle,
+    v_amount,
+    p_currency,
+    v_description
+  )
+  returning * into v_row;
+
+  return jsonb_build_object(
+    'id', v_row.id,
+    'kind', 'withdrawal',
+    'amount', v_row.amount,
+    'currency', v_row.currency,
+    'description', v_row.description,
+    'created_at', v_row.created_at
+  );
+end;
+$$;
+
+-- Déconnexion du dépositaire.
+create or replace function public.depositor_logout(p_session uuid)
+returns void
+language sql
+security definer
+set search_path = public
+as $$
+  delete from public.depositor_sessions where token = p_session;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- 7. RPC — ESPACE PROPRIÉTAIRE
+-- ---------------------------------------------------------------------------
+
+-- Crée un dépositaire et renvoie son lien (token) + son code.
+create or replace function public.create_depositor(
+  p_tenant uuid,
+  p_name   text,
+  p_phone  text default null,
+  p_code   text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_code text;
+  v_row  public.depositors;
+begin
+  if not public.owns_tenant(p_tenant) then
+    raise exception 'Accès refusé.' using errcode = 'P0001';
+  end if;
+
+  if btrim(coalesce(p_name, '')) = '' then
+    raise exception 'Le nom du dépositaire est obligatoire.' using errcode = 'P0001';
+  end if;
+
+  v_code := nullif(btrim(coalesce(p_code, '')), '');
+  if v_code is null then
+    v_code := lpad((floor(random() * 100000))::int::text, 5, '0');
+  end if;
+
+  if v_code !~ '^[0-9]{4,6}$' then
+    raise exception 'Le code doit contenir 4 à 6 chiffres.' using errcode = 'P0001';
+  end if;
+
+  insert into public.depositors (tenant_id, name, phone, access_code)
+  values (
+    p_tenant,
+    btrim(p_name),
+    nullif(btrim(coalesce(p_phone, '')), ''),
+    v_code
+  )
+  returning * into v_row;
+
+  return jsonb_build_object(
+    'id', v_row.id,
+    'name', v_row.name,
+    'phone', v_row.phone,
+    'token', v_row.token,
+    'access_code', v_row.access_code,
+    'active', v_row.active,
+    'created_at', v_row.created_at
+  );
+end;
+$$;
+
+-- Modifie un dépositaire (nom, téléphone, code, actif/inactif).
+create or replace function public.update_depositor(
+  p_depositor uuid,
+  p_name      text,
+  p_phone     text,
+  p_code      text,
+  p_active    boolean
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  d public.depositors;
+  v_code text;
+  v_old_code text;
+begin
+  select * into d from public.depositors where id = p_depositor;
+  if d.id is null or not public.owns_tenant(d.tenant_id) then
+    raise exception 'Accès refusé.' using errcode = 'P0001';
+  end if;
+
+  if btrim(coalesce(p_name, '')) = '' then
+    raise exception 'Le nom du dépositaire est obligatoire.' using errcode = 'P0001';
+  end if;
+
+  v_code := nullif(btrim(coalesce(p_code, '')), '');
+  if v_code is null then
+    v_code := d.access_code;
+  end if;
+  if v_code !~ '^[0-9]{4,6}$' then
+    raise exception 'Le code doit contenir 4 à 6 chiffres.' using errcode = 'P0001';
+  end if;
+
+  v_old_code := d.access_code;
+
+  update public.depositors
+     set name        = btrim(p_name),
+         phone       = nullif(btrim(coalesce(p_phone, '')), ''),
+         access_code = v_code,
+         active      = coalesce(p_active, active),
+         failed_attempts = 0,
+         locked_until = null
+   where id = d.id
+   returning * into d;
+
+  -- Si le code change ou si le compte est désactivé, on coupe les sessions.
+  if v_code is distinct from v_old_code or d.active = false then
+    delete from public.depositor_sessions where depositor_id = d.id;
+  end if;
+
+  return jsonb_build_object(
+    'id', d.id,
+    'name', d.name,
+    'phone', d.phone,
+    'token', d.token,
+    'access_code', d.access_code,
+    'active', d.active,
+    'created_at', d.created_at
+  );
+end;
+$$;
+
+-- Supprime un dépositaire (ses dépôts restent dans l'historique, sans lien).
+create or replace function public.delete_depositor(p_depositor uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  d public.depositors;
+begin
+  select * into d from public.depositors where id = p_depositor;
+  if d.id is null or not public.owns_tenant(d.tenant_id) then
+    raise exception 'Accès refusé.' using errcode = 'P0001';
+  end if;
+
+  delete from public.depositors where id = d.id;
+end;
+$$;
+
+-- Statistiques consolidées du tableau de bord.
+create or replace function public.tenant_stats(p_tenant uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v jsonb;
+begin
+  if not public.owns_tenant(p_tenant) then
+    raise exception 'Accès refusé.' using errcode = 'P0001';
+  end if;
+
+  select jsonb_build_object(
+    'totals', jsonb_build_object(
+      'USD', coalesce((select sum(amount) from public.deposits where tenant_id = p_tenant and currency = 'USD'), 0),
+      'FC',  coalesce((select sum(amount) from public.deposits where tenant_id = p_tenant and currency = 'FC'), 0)
+    ),
+    'today', jsonb_build_object(
+      'USD', coalesce((select sum(amount) from public.deposits
+                        where tenant_id = p_tenant and currency = 'USD'
+                          and created_at >= date_trunc('day', now())), 0),
+      'FC',  coalesce((select sum(amount) from public.deposits
+                        where tenant_id = p_tenant and currency = 'FC'
+                          and created_at >= date_trunc('day', now())), 0)
+    ),
+    'count', (select count(*) from public.deposits where tenant_id = p_tenant),
+    'today_count', (select count(*) from public.deposits
+                     where tenant_id = p_tenant and created_at >= date_trunc('day', now())),
+    'withdrawal_totals', jsonb_build_object(
+      'USD', coalesce((select sum(amount) from public.withdrawals where tenant_id = p_tenant and currency = 'USD'), 0),
+      'FC',  coalesce((select sum(amount) from public.withdrawals where tenant_id = p_tenant and currency = 'FC'), 0)
+    ),
+    'withdrawal_today', jsonb_build_object(
+      'USD', coalesce((select sum(amount) from public.withdrawals
+                        where tenant_id = p_tenant and currency = 'USD'
+                          and created_at >= date_trunc('day', now())), 0),
+      'FC',  coalesce((select sum(amount) from public.withdrawals
+                        where tenant_id = p_tenant and currency = 'FC'
+                          and created_at >= date_trunc('day', now())), 0)
+    ),
+    'withdrawal_count', (select count(*) from public.withdrawals where tenant_id = p_tenant),
+    'withdrawal_today_count', (select count(*) from public.withdrawals
+                     where tenant_id = p_tenant and created_at >= date_trunc('day', now())),
+    'depositors', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'id', did,
+               'USD', usd,
+               'FC', fc,
+               'count', cnt,
+               'outUSD', out_usd,
+               'outFC', out_fc,
+               'outCount', out_cnt))
+      from (
+        select did,
+               coalesce(sum(amount) filter (where kind = 'in'  and currency = 'USD'), 0) as usd,
+               coalesce(sum(amount) filter (where kind = 'in'  and currency = 'FC'), 0)  as fc,
+               coalesce(sum(amount) filter (where kind = 'out' and currency = 'USD'), 0) as out_usd,
+               coalesce(sum(amount) filter (where kind = 'out' and currency = 'FC'), 0)  as out_fc,
+               count(*) filter (where kind = 'in')  as cnt,
+               count(*) filter (where kind = 'out') as out_cnt
+        from (
+          select depositor_id as did, amount, currency, 'in' as kind
+          from public.deposits
+          where tenant_id = p_tenant and depositor_id is not null
+          union all
+          select depositor_id, amount, currency, 'out'
+          from public.withdrawals
+          where tenant_id = p_tenant and depositor_id is not null
+        ) m
+        group by did
+      ) s
+    ), '[]'::jsonb)
+  ) into v;
+
+  return v;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- 8. DROITS SUR LES FONCTIONS
+-- ---------------------------------------------------------------------------
+
+grant execute on function public.depositor_login(uuid, text)                 to anon, authenticated;
+grant execute on function public.depositor_home(uuid)                         to anon, authenticated;
+grant execute on function public.depositor_add_deposit(uuid, numeric, text, uuid, text) to anon, authenticated;
+grant execute on function public.depositor_add_withdrawal(uuid, numeric, text, text, uuid) to anon, authenticated;
+grant execute on function public.depositor_logout(uuid)                       to anon, authenticated;
+
+grant execute on function public.create_depositor(uuid, text, text, text)     to authenticated;
+grant execute on function public.update_depositor(uuid, text, text, text, boolean) to authenticated;
+grant execute on function public.delete_depositor(uuid)                       to authenticated;
+grant execute on function public.tenant_stats(uuid)                           to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 9. TEMPS RÉEL (le tableau de bord se met à jour tout seul)
+-- ---------------------------------------------------------------------------
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'deposits'
+  ) then
+    alter publication supabase_realtime add table public.deposits;
+  end if;
+end $$;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'withdrawals'
+  ) then
+    alter publication supabase_realtime add table public.withdrawals;
+  end if;
+end $$;
+
+-- ============================================================================
+--  Terminé. Pensez à créer votre compte dans l'app, puis votre garage.
+-- ============================================================================

@@ -1,0 +1,267 @@
+/* Kongo Nova Trans — amorçage, routage, configuration */
+
+import { isConfigured, getConfig, saveConfig } from './config.js';
+import { db, resetClient } from './db.js';
+import { renderAuth } from './auth.js';
+import { renderOwnerApp, loadTenant, renderOnboarding } from './owner.js';
+import { renderDepositorApp } from './depositor.js';
+import { icon, brandMark, esc, toast, mapSupabaseError, appBaseUrl, decodeConfigParam } from './ui.js';
+
+const app = document.getElementById('app');
+let bootToken = 0;
+
+/* --------------------------------------------------------------------------
+   Routage
+   -------------------------------------------------------------------------- */
+
+function parseHash() {
+  const raw = location.hash.replace(/^#\/?/, '');
+  const [pathPart, queryPart] = raw.split('?');
+  const path = pathPart.split('/').filter(Boolean);
+  return { path, query: new URLSearchParams(queryPart || '') };
+}
+
+function detachAppHandlers() {
+  app.onclick = null;
+  app.onsubmit = null;
+  app.oninput = null;
+  app.onchange = null;
+}
+
+async function boot() {
+  const seq = (bootToken += 1);
+  detachAppHandlers();
+
+  let { path, query } = parseHash();
+
+  // Un lien dépositaire peut transporter la configuration Supabase : il fonctionne
+  // alors sur un téléphone qui n'a jamais ouvert l'application.
+  if (path[0] === 'join' && !isConfigured()) {
+    const packed = query.get('c');
+    const transported = packed ? decodeConfigParam(packed) : null;
+    if (transported) {
+      saveConfig(transported);
+      resetClient();
+      history.replaceState(null, '', `${location.pathname}${location.search}#/join/${path[1] || ''}`);
+      ({ path, query } = parseHash());
+    }
+  }
+
+  if (!isConfigured()) {
+    renderSetup(app);
+    return;
+  }
+
+  let session = null;
+  try {
+    const { data } = await db().auth.getSession();
+    session = data ? data.session : null;
+  } catch (error) {
+    console.warn('Session Supabase indisponible :', error);
+    session = null;
+  }
+
+  if (seq !== bootToken) return;
+
+  ({ path } = parseHash());
+
+  // Nettoyage des liens de confirmation d'email (Supabase place des tokens
+  // dans le hash avant de les consommer).
+  if (/(access_token|refresh_token|error_description)=/.test(location.hash)) {
+    history.replaceState(null, '', `${location.pathname}${location.search}#/dashboard`);
+    path = ['dashboard'];
+  }
+
+  if (path[0] === 'setup') {
+    renderSetup(app, { configured: true });
+    return;
+  }
+
+  if (path[0] === 'join' && path[1]) {
+    await renderDepositorApp(app, path[1]);
+    return;
+  }
+
+  if (!session) {
+    renderAuth(app, path[0] === 'signup' ? 'signup' : 'login');
+    return;
+  }
+
+  try {
+    const tenant = await loadTenant(session.user);
+    if (seq !== bootToken) return;
+
+    if (!tenant) {
+      renderOnboarding(app, session.user);
+      return;
+    }
+
+    if (!path.length || path[0] === 'login' || path[0] === 'signup') {
+      history.replaceState(null, '', `${location.pathname}${location.search}#/dashboard`);
+    }
+
+    await renderOwnerApp(app, { session, tenant, route: parseHash() });
+  } catch (error) {
+    if (seq !== bootToken) return;
+    console.error(error);
+    renderBootError(app, error);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Écran de configuration Supabase
+   -------------------------------------------------------------------------- */
+
+function renderSetup(target, { configured = false } = {}) {
+  const cfg = getConfig();
+
+  target.innerHTML = `
+  <div class="setup-screen">
+    <div class="setup-card">
+      <div class="setup-brand">
+        ${brandMark(46)}
+        <div class="brand-name">Kongo Nova Trans<small>Configuration</small></div>
+      </div>
+
+      <h1>${configured ? 'Configuration Supabase' : 'Bienvenue dans Kongo Nova Trans'}</h1>
+      <p class="muted small" style="margin:6px 0 18px;line-height:1.6">
+        Kongo Nova Trans stocke vos données dans <strong>Supabase</strong> (gratuit).
+        Connectez votre projet une seule fois : la configuration reste sur cet appareil.
+      </p>
+
+      <div class="setup-steps">
+        <strong>1.</strong> Créez un projet sur
+        <a href="https://supabase.com/dashboard" target="_blank" rel="noopener">supabase.com</a>.<br />
+        <strong>2.</strong> Ouvrez le <em>SQL Editor</em> et exécutez
+        <a href="supabase/schema.sql" target="_blank" rel="noopener">le script SQL</a>.<br />
+        <strong>3.</strong> Dans <em>Project Settings → API</em>, copiez l’URL du projet et la clé
+        <code>anon public</code>, puis collez-les ci-dessous.
+      </div>
+
+      <form id="setup-form" class="form-grid" novalidate>
+        <div class="field">
+          <label for="setup-url">Project URL</label>
+          <input class="input" id="setup-url" name="url" type="url" inputmode="url"
+                 placeholder="https://xxxxxxxxxxxx.supabase.co"
+                 value="${esc(cfg.url)}" autocomplete="off" required />
+        </div>
+
+        <div class="field">
+          <label for="setup-key">Clé publique (anon key)</label>
+          <textarea class="textarea" id="setup-key" name="anonKey" rows="3"
+                    placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6..."
+                    autocomplete="off" spellcheck="false" required
+                    style="font-family:ui-monospace,Consolas,monospace;font-size:12px">${esc(cfg.anonKey)}</textarea>
+          <span class="hint">La clé « anon public » est conçue pour être utilisée côté client. Ne mettez jamais la clé « service_role » ici.</span>
+        </div>
+
+        <div class="error-text hidden" id="setup-error"></div>
+
+        <button class="btn btn-primary btn-lg btn-block" type="submit">
+          Enregistrer et continuer
+        </button>
+      </form>
+
+      <div class="auth-switch" style="margin-top:18px">
+        ${configured
+          ? `<a href="#/dashboard">← Retour à l’application</a>`
+          : `<span class="tiny muted">La configuration est obligatoire pour utiliser l’application.</span>`}
+      </div>
+    </div>
+  </div>`;
+
+  const form = target.querySelector('#setup-form');
+  const errorBox = target.querySelector('#setup-error');
+  const urlInput = target.querySelector('#setup-url');
+  const keyInput = target.querySelector('#setup-key');
+
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    errorBox.classList.add('hidden');
+
+    const url = urlInput.value.trim().replace(/\/+$/, '');
+    const anonKey = keyInput.value.trim();
+
+    if (!/^https?:\/\/[^\s]+$/i.test(url)) {
+      errorBox.textContent = 'L’URL du projet doit ressembler à https://xxxx.supabase.co';
+      errorBox.classList.remove('hidden');
+      urlInput.focus();
+      return;
+    }
+    if (anonKey.length < 40) {
+      errorBox.textContent = 'La clé anon semble trop courte. Copiez la clé complète depuis Supabase.';
+      errorBox.classList.remove('hidden');
+      keyInput.focus();
+      return;
+    }
+
+    saveConfig({ url, anonKey });
+    resetClient();
+    history.replaceState(null, '', `${location.pathname}${location.search}#/login`);
+    toast('Configuration enregistrée.');
+    boot();
+  });
+
+  if (!configured) setTimeout(() => urlInput.focus(), 80);
+}
+
+/* --------------------------------------------------------------------------
+   Erreur d'amorçage
+   -------------------------------------------------------------------------- */
+
+function renderBootError(target, error) {
+  target.innerHTML = `
+  <div class="setup-screen">
+    <div class="setup-card">
+      <div class="setup-brand">
+        ${brandMark(46)}
+        <div class="brand-name">Kongo Nova Trans<small>Connexion</small></div>
+      </div>
+      <h1>Un problème est survenu</h1>
+      <p class="muted small" style="margin:8px 0 16px;line-height:1.6">
+        Vérifiez votre connexion Internet et votre configuration Supabase.
+      </p>
+      <div class="error-text" style="margin-bottom:16px;word-break:break-word">
+        ${esc(mapSupabaseError(error, 'Erreur inconnue.'))}
+      </div>
+      <div class="col" style="gap:9px">
+        <button class="btn btn-primary btn-block" id="boot-retry">${icon('refresh', 17)} Réessayer</button>
+        <a class="btn btn-ghost btn-block" href="#/setup">Configuration Supabase</a>
+        <button class="btn btn-soft btn-block" id="boot-logout">Se déconnecter</button>
+      </div>
+      <p class="tiny muted center" style="margin-top:14px">${esc(appBaseUrl())}</p>
+    </div>
+  </div>`;
+
+  target.querySelector('#boot-retry').addEventListener('click', () => boot());
+  target.querySelector('#boot-logout').addEventListener('click', async () => {
+    try {
+      await db().auth.signOut();
+    } catch { /* noop */ }
+    location.hash = '#/login';
+    boot();
+  });
+}
+
+/* --------------------------------------------------------------------------
+   Démarrage
+   -------------------------------------------------------------------------- */
+
+window.addEventListener('hashchange', () => boot());
+
+// Invite d'installation PWA
+window.addEventListener('beforeinstallprompt', (event) => {
+  event.preventDefault();
+  window.__acInstallPrompt = event;
+});
+
+// Service worker (mode PWA / hors-ligne)
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch((error) => {
+      console.warn('Service worker non enregistré :', error);
+    });
+  });
+}
+
+boot();
