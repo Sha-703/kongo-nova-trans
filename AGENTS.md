@@ -1,0 +1,222 @@
+# Kongo Nova Trans — Guide & état du projet
+
+> **Ce fichier est lu automatiquement par OpenCode** au démarrage de la session.
+> Il sert de « miroir » du projet : ce qui est fait, comment le lancer, où sont les
+> choses, et ce qui reste à faire. Il est versionné dans le dépôt Git, donc il te
+> suit sur n'importe quel ordinateur.
+>
+> ⚠️ Dépôt **public** : ne jamais y mettre de mot de passe, code d'accès,
+> token dépositaire ni clé `service_role`. La clé `anon` (publique) peut y être.
+
+---
+
+## 1. En bref
+
+- **Application** : PWA multi-tenant **Kongo Nova Trans** de gestion de dépôts et de véhicules.
+- **Utilisateurs** :
+  - **Patron** : compte email + mot de passe → gère garage, dépositaires, véhicules, dépôts, sorties.
+  - **Dépositaire** : pas de compte email → ouvre un **lien personnel** `#/join/<token>` + **code à 4–6 chiffres**.
+- **Devises** : **FC** et **USD**, totaux séparés (aucune conversion).
+- **Temps réel** : les dépôts/sorties apparaissent en direct chez le patron (Supabase Realtime).
+- **Interface & messages** : en français.
+- **Dépôt GitHub** : https://github.com/Sha-703/kongo-nova-trans
+- **Branche principale** : `main`
+
+---
+
+## 2. Démarrer sur un nouvel ordinateur
+
+```powershell
+git clone https://github.com/Sha-703/kongo-nova-trans.git
+cd kongo-nova-trans
+powershell -ExecutionPolicy Bypass -File serve.ps1 -Port 5173
+```
+
+Puis ouvrir **http://localhost:5173** dans le navigateur.
+
+- Aucun `npm install`, aucun build : le projet est 100 % statique.
+- Les fichiers Supabase sont déjà présents dans `vendor/supabase.js`.
+- La configuration Supabase est déjà renseignée dans `js/config.js` (`DEFAULT_CONFIG`), donc
+  l'écran de configuration ne s'affiche pas.
+- Ouvrir le dossier dans OpenCode : ce `AGENTS.md` est chargé automatiquement.
+
+---
+
+## 3. Stack technique & contraintes
+
+- HTML/CSS/JS **sans build** (modules ES natifs, `<script type="module">`).
+- Supabase = base PostgreSQL + auth + Realtime + Storage (hébergé).
+- Client Supabase : **UMD vendorisée** dans `vendor/supabase.js` → `window.supabase.createClient`.
+- Routage par **hash** : `#/dashboard`, `#/depositors`, `#/vehicles`, `#/history`,
+  `#/settings`, `#/login`, `#/signup`, `#/join/<token>`, `#/setup`.
+  → **Aucune règle de réécriture serveur** n'est nécessaire.
+- Pas de Node.js ni Python requis.
+
+---
+
+## 4. Architecture des fichiers
+
+```
+index.html                 Point d'entrée, importe les modules, charge vendor/supabase.js
+manifest.webmanifest       Manifeste PWA (nom, icônes, thème)
+styles.css                 Tous les styles (responsive mobile/desktop)
+sw.js                      Service worker (réseau d'abord, VERSION à incrémenter)
+netlify.toml               Config Netlify : publish "." + aucune commande de build
+serve.ps1                  Petit serveur statique local PowerShell
+js/app.js                  Bootstrap, routage hash, écran de configuration Supabase
+js/auth.js                 Connexion / inscription du patron (email + mot de passe)
+js/config.js               DEFAULT_CONFIG + persistance localStorage
+js/db.js                   Client Supabase (singleton) + reset + config courante
+js/depositor.js            Espace dépositaire (code, dépôts, sorties, mouvements)
+js/owner.js                Espace patron (dashboard, dépositaires, véhicules,
+                           historique, export CSV, réglages, modales)
+js/ui.js                   Helpers UI : icônes, formatage FR, esc, toast, CSV,
+                           joinUrl (avec ?c=), encodage config dans le lien
+vendor/supabase.js         Librairie Supabase UMD (ne pas éditer)
+icons/                     Icônes PWA (192, 512, maskable, apple-touch, svg)
+tools/make-icons.ps1       Génération des icônes
+supabase/schema.sql        Source de vérité : tables, index, RLS, RPC, Realtime
+supabase/upgrade-sorties.sql        Migration « sorties » complète (référence)
+supabase/upgrade/01..10-*.sql       Même migration en 10 fichiers d'UNE instruction
+README.md                  Guide utilisateur complet (Supabase, déploiement, PWA…)
+deploy/                    Copie prête à déployer (ignorée par Git)
+```
+
+---
+
+## 5. Base de données Supabase
+
+- **Projet** : `hitmuvxsflteygeyacjnc` → `https://hitmuvxsflteygeyacjnc.supabase.co`
+- URL + clé `anon` : dans `js/config.js` (`DEFAULT_CONFIG`).
+- **Tables** : `tenants`, `vehicles`, `depositors`, `deposits`, `withdrawals`, `depositor_sessions`.
+- **Sécurité** : RLS activée partout, helper `public.owns_tenant(tenant_id)`.
+  Le dépositaire n'accède aux données **que via des RPC** `security definer`.
+- **RPC principales** :
+  - `create_depositor(p_tenant, p_name, p_phone, p_code)`
+  - `update_depositor(p_depositor, p_name, p_phone, p_code, p_active)`
+  - `delete_depositor(p_depositor)`
+  - `depositor_login(p_token, p_code)` → session
+  - `depositor_home(p_session)` → `{ depositor, tenant, vehicles[], totals:{USD,FC}, count, recent[],
+    withdrawal_totals, withdrawal_count, recent_withdrawals[] }`
+  - `depositor_add_deposit(p_session, p_amount, p_currency, p_vehicle, p_note)`
+  - `depositor_add_withdrawal(p_session, p_amount, p_currency, p_description, p_vehicle)`
+  - `depositor_logout(p_session)`
+  - `tenant_stats(p_tenant)` → `{ totals, today, count, today_count, withdrawal_*, depositors[] }`
+- Les erreurs RPC `P0001` doivent être affichées telles quelles.
+- Realtime : `postgres_changes` INSERT sur `public.deposits` **et** `public.withdrawals`,
+  filtre `tenant_id=eq.<id>`. Les deux tables doivent être dans la publication `supabase_realtime`.
+
+### ⚠️ Éditeur SQL Supabase
+L'éditeur de l'utilisateur **n'exécute qu'une seule instruction** (celle au curseur) et
+découpe les gros scripts. → Toujours fournir des scripts **d'une seule instruction**.
+C'est pourquoi `supabase/upgrade/` contient 10 fichiers séparés.
+
+---
+
+## 6. Conventions de développement
+
+- Rester cohérent avec le style existant (modules ES, noms en camelCase, UI en français).
+- **Toute modification d'un fichier client** → incrémenter `VERSION` dans `sw.js`
+  (actuellement `kongo-nova-trans-v8`), sinon une ancienne version peut rester en cache.
+- Ne jamais exposer la clé `service_role` côté client.
+- Les montants : toujours séparer FC et USD, jamais de conversion.
+- Tester sur mobile (responsive) et vérifier la console (aucune erreur).
+- `deploy/` est une copie générée : ne pas l'éditer, la régénérer.
+
+---
+
+## 7. État actuel (fait / vérifié)
+
+### Fait et testé
+- Inscription / connexion patron, onboarding garage (nom + devise par défaut).
+- Dépositaires : création (lien + code), partage WhatsApp, régénération de code,
+  désactivation / réactivation, édition, suppression ; anti-brute-force (8 essais → blocage 5 min).
+- Dépôts : saisie dépositaire (USD/FC, véhicule facultatif, note) et encaissement manuel patron.
+- Sorties : montant, devise, **description obligatoire**, véhicule facultatif ;
+  saisissables par le dépositaire **et** le patron ; affichage « Sorties » + « Solde » par devise.
+- Tableau de bord patron : total encaissé, sorties, solde, mouvements du jour,
+  derniers mouvements mixtes, compteurs, top collecteurs, temps réel.
+- Vue dépositaire : bascule Dépôt/Sortie, solde par devise, « Mes mouvements ».
+- Historique patron : filtres (type, devise, période), badges Dépôts/Sorties/Solde,
+  export CSV (`Date;Type;Dépositaire;Montant;Devise;Véhicule;Description`, BOM UTF-8).
+- Véhicules : **création, édition, suppression testées** (statut, modèle, tarif journalier).
+- Réglages : devise par défaut.
+- PWA : manifeste, icônes, service worker, installable.
+- Déploiement : dépôt GitHub + `netlify.toml` (site statique sans build, publish `.`).
+
+### Dernières actions (09/12/2026)
+- `DEFAULT_CONFIG` rempli (URL + clé anon) → plus d'écran de configuration.
+- `sw.js` → `kongo-nova-trans-v8`.
+- `netlify.toml` ajouté (`command = ""`, `publish = "."`).
+- Données de test **supprimées** : 3 dépôts + 2 sorties. Conservés : 1 dépositaire test + 1 véhicule.
+- Commit `e01f195` poussé sur `main`.
+- **Confirmation email Supabase : désactivée** (pour les tests ; à réactiver avant prod réelle).
+
+### ⚠️ Informations sensibles NON stockées ici
+Les identifiants de test (email/mot de passe patron, token/code dépositaire) et la clé
+`service_role` ne doivent **pas** figurer dans ce fichier (dépôt public). Les conserver
+dans un gestionnaire de mots de passe ou une note privée.
+
+---
+
+## 8. Déploiement (Netlify)
+
+- Netlify est connecté au dépôt GitHub ; chaque `git push` sur `main` déclenche un déploiement.
+- Réglages attendus : **Build command** vide, **Publish directory** `.`, **Base directory** vide.
+- `netlify.toml` impose déjà ces valeurs et met `sw.js` / `index.html` / le manifeste en `no-cache`.
+- Grâce au routage par `#`, aucune redirection SPA n'est nécessaire.
+
+---
+
+## 9. Feuille de route (idées validées)
+
+### Prochains lots (par ordre conseillé)
+1. **Remises de caisse** — versement dépositaire → patron ; distinguer « cash détenu » et
+   « déjà remis ». Comble le principal manque logique du solde actuel.
+2. **Catégories de sorties** (carburant, réparation, salaire, péage, divers) + totaux/filtres.
+3. **Échéances véhicules** (assurance, visite technique, vidange) + alertes.
+4. **Justificatif photo** sur sortie (Supabase Storage).
+5. **Validation des sorties** par le patron (en attente / approuvé / refusé).
+6. **Contrats de location** véhicule + rentabilité par véhicule.
+7. **Reçus PDF** + notifications push / résumé WhatsApp.
+8. **Mode hors-ligne** avec file d'attente (IndexedDB → sync).
+9. **Multi-utilisateurs patron** avec rôles + journal d'audit.
+
+### Pour en faire un SaaS
+- **Fondation** : plans + essai gratuit + limites par plan (appliquées côté RPC/RLS) +
+  console super-admin + blocage si abonnement expiré.
+- **Paiement** : Mobile Money (CinetPay / FlexPay / PayDunya) et/ou carte (Paddle).
+  Table `subscriptions`, factures PDF, webhooks (Supabase Edge Function / Netlify Functions).
+- **Acquisition** : site marketing, page tarifs, onboarding, analytics produit.
+- **Échelle** : rôles multi-utilisateurs, white-label, intégrations WhatsApp Business.
+- Contexte RDC : privilégier **Mobile Money**, prix en **USD**.
+
+---
+
+## 10. Dépannage / pièges connus
+
+| Problème | Cause / solution |
+| --- | --- |
+| « Impossible de charger vos données » | SQL non exécuté ou URL/clé `anon` incorrecte. |
+| « Email ou mot de passe incorrect » | Confirmation d'email activée : confirmer l'adresse ou la désactiver. |
+| Les sorties n'arrivent pas en direct | `withdrawals` absente de la publication `supabase_realtime`. |
+| « Could not find the table 'public.withdrawals' » | Exécuter la migration `supabase/upgrade/01…10`. |
+| Une ancienne version s'affiche | Recharger 2×, vider le cache, ou incrémenter `VERSION` dans `sw.js`. |
+| Netlify : « Build script returned non-zero » | Build command doit être **vide** (`netlify.toml` le force). |
+| Netlify : « Page not found » | Publish directory doit être `.`. |
+| Le lien dépositaire ouvre la configuration | Lien ancien : régénérer le lien (il embarque `?c=`). |
+| Supabase gratuit en pause | Rouvrir le tableau de bord Supabase (pause après ~7 j d'inactivité). |
+
+### Comptes & données de test
+- Un garage de test « Garage Test KNT » existe, avec 1 dépositaire et 1 véhicule.
+- **Ne pas** écrire les identifiants dans ce fichier public (voir §7).
+
+---
+
+## 11. Reprise rapide (checklist)
+
+- [ ] `git pull` pour récupérer la dernière version.
+- [ ] Lire ce fichier (§7 pour l'état, §9 pour la suite).
+- [ ] Lancer `serve.ps1` et vérifier la page de connexion.
+- [ ] Vérifier `sw.js` (`VERSION`).
+- [ ] Choisir le prochain lot dans §9 et le développer par étapes testables.
