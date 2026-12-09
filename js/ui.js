@@ -395,7 +395,12 @@ export function mapSupabaseError(error, fallback = 'Une erreur est survenue.') {
   if (/Password should be at least/i.test(msg)) return 'Le mot de passe doit contenir au moins 6 caractères.';
   if (/Unable to validate email address/i.test(msg)) return 'Adresse email invalide.';
   if (/rate limit|too many/i.test(msg)) return 'Trop de tentatives. Patientez un instant.';
-  if (/Failed to fetch|NetworkError|fetch/i.test(msg)) return 'Connexion impossible. Vérifiez votre réseau et la configuration Supabase.';
+  if (/No API key found|Invalid API key|apikey/i.test(msg)) {
+    return 'Clé publique Supabase manquante ou invalide. Vérifiez js/config.js.';
+  }
+  if (/load failed|failed to fetch|networkerror|network request failed|fetch failed|network connection was lost|could not connect to the server|offline/i.test(msg)) {
+    return 'Impossible de joindre Supabase. Vérifiez votre connexion, l’URL et la clé du projet. Le projet Supabase est peut-être en pause, supprimé ou mal configuré.';
+  }
   if (code === 'PGRST301' || /JWT/i.test(msg)) return 'Session expirée. Reconnectez-vous.';
   return msg || fallback;
 }
