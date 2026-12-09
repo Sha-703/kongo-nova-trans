@@ -171,7 +171,10 @@ C'est pourquoi `supabase/upgrade/` contient 10 fichiers séparés.
   (modèle) et guide `PWABUILDER.md`.
 - **Superadmin** : table `platform_admins`, RPC `platform_*`, scripts SQL unitaires et
   console `js/superadmin.js` ajoutés ; lien de configuration retiré du login.
-- Dépôt GitHub suivi : `main` (derniers commits : `e01f195`, `923ec0c`).
+- ⚠️ **SQL superadmin pas encore exécuté dans Supabase** : lancer `supabase/superadmin/01…09`
+  puis ajouter l'email admin (fichier 08). En attendant, `#/superadmin` affiche
+  « Installation requise ».
+- Dépôt GitHub suivi : `main` (derniers commits : `923ec0c`, `d3145b6`).
 - **Confirmation email Supabase : désactivée** (pour les tests ; à réactiver avant prod réelle).
 
 ### ⚠️ Informations sensibles NON stockées ici
