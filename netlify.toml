@@ -21,6 +21,15 @@
 [[headers]]
   for = "/manifest.webmanifest"
   [headers.values]
+    Content-Type = "application/manifest+json"
+    Cache-Control = "no-cache"
+
+# Digital Asset Links : indispensable pour que l'APK (TWA) s'ouvre
+# sans la barre d'adresse du navigateur.
+[[headers]]
+  for = "/.well-known/assetlinks.json"
+  [headers.values]
+    Content-Type = "application/json"
     Cache-Control = "no-cache"
 
 [[headers]]

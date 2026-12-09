@@ -48,8 +48,10 @@ Puis ouvrir **http://localhost:5173** dans le navigateur.
 - Supabase = base PostgreSQL + auth + Realtime + Storage (hébergé).
 - Client Supabase : **UMD vendorisée** dans `vendor/supabase.js` → `window.supabase.createClient`.
 - Routage par **hash** : `#/dashboard`, `#/depositors`, `#/vehicles`, `#/history`,
-  `#/settings`, `#/login`, `#/signup`, `#/join/<token>`, `#/setup`.
+  `#/settings`, `#/login`, `#/signup`, `#/join/<token>`, `#/setup`, `#/superadmin`.
   → **Aucune règle de réécriture serveur** n'est nécessaire.
+- **Console superadmin** : `#/superadmin` ou raccourci **Ctrl + Espace** depuis la
+  page de connexion. Le compte doit figurer dans `public.platform_admins`.
 - Pas de Node.js ni Python requis.
 
 ---
@@ -62,6 +64,8 @@ manifest.webmanifest       Manifeste PWA (nom, icônes, thème)
 styles.css                 Tous les styles (responsive mobile/desktop)
 sw.js                      Service worker (réseau d'abord, VERSION à incrémenter)
 netlify.toml               Config Netlify : publish "." + aucune commande de build
+.well-known/assetlinks.json  Digital Asset Links (modèle à compléter après PWABuilder)
+PWABUILDER.md              Guide pas à pas APK/AAB Android (PWABuilder)
 serve.ps1                  Petit serveur statique local PowerShell
 js/app.js                  Bootstrap, routage hash, écran de configuration Supabase
 js/auth.js                 Connexion / inscription du patron (email + mot de passe)
@@ -70,6 +74,8 @@ js/db.js                   Client Supabase (singleton) + reset + config courante
 js/depositor.js            Espace dépositaire (code, dépôts, sorties, mouvements)
 js/owner.js                Espace patron (dashboard, dépositaires, véhicules,
                            historique, export CSV, réglages, modales)
+js/superadmin.js           Console plateforme : tous les garages, totaux, détail
+                           (dépositaires, véhicules, mouvements), recherche
 js/ui.js                   Helpers UI : icônes, formatage FR, esc, toast, CSV,
                            joinUrl (avec ?c=), encodage config dans le lien
 vendor/supabase.js         Librairie Supabase UMD (ne pas éditer)
@@ -78,6 +84,8 @@ tools/make-icons.ps1       Génération des icônes
 supabase/schema.sql        Source de vérité : tables, index, RLS, RPC, Realtime
 supabase/upgrade-sorties.sql        Migration « sorties » complète (référence)
 supabase/upgrade/01..10-*.sql       Même migration en 10 fichiers d'UNE instruction
+supabase/superadmin/01..09-*.sql    Console plateforme, scripts d'UNE instruction
+supabase/superadmin/README.md       Guide d'installation de la console superadmin
 README.md                  Guide utilisateur complet (Supabase, déploiement, PWA…)
 deploy/                    Copie prête à déployer (ignorée par Git)
 ```
@@ -88,7 +96,8 @@ deploy/                    Copie prête à déployer (ignorée par Git)
 
 - **Projet** : `hitmuvxsflteygeyacjnc` → `https://hitmuvxsflteygeyacjnc.supabase.co`
 - URL + clé `anon` : dans `js/config.js` (`DEFAULT_CONFIG`).
-- **Tables** : `tenants`, `vehicles`, `depositors`, `deposits`, `withdrawals`, `depositor_sessions`.
+- **Tables** : `tenants`, `vehicles`, `depositors`, `deposits`, `withdrawals`,
+  `depositor_sessions`, `platform_admins`.
 - **Sécurité** : RLS activée partout, helper `public.owns_tenant(tenant_id)`.
   Le dépositaire n'accède aux données **que via des RPC** `security definer`.
 - **RPC principales** :
@@ -102,6 +111,9 @@ deploy/                    Copie prête à déployer (ignorée par Git)
   - `depositor_add_withdrawal(p_session, p_amount, p_currency, p_description, p_vehicle)`
   - `depositor_logout(p_session)`
   - `tenant_stats(p_tenant)` → `{ totals, today, count, today_count, withdrawal_*, depositors[] }`
+  - **Superadmin** : `platform_is_admin()` → bool ; `platform_overview()` → tous les
+    garages + totaux plateforme ; `platform_tenant_detail(p_tenant)` → détail d'un garage.
+    Table `platform_admins` sans politique RLS + accès direct révoqué.
 - Les erreurs RPC `P0001` doivent être affichées telles quelles.
 - Realtime : `postgres_changes` INSERT sur `public.deposits` **et** `public.withdrawals`,
   filtre `tenant_id=eq.<id>`. Les deux tables doivent être dans la publication `supabase_realtime`.
@@ -117,7 +129,7 @@ C'est pourquoi `supabase/upgrade/` contient 10 fichiers séparés.
 
 - Rester cohérent avec le style existant (modules ES, noms en camelCase, UI en français).
 - **Toute modification d'un fichier client** → incrémenter `VERSION` dans `sw.js`
-  (actuellement `kongo-nova-trans-v8`), sinon une ancienne version peut rester en cache.
+  (actuellement `kongo-nova-trans-v11`), sinon une ancienne version peut rester en cache.
 - Ne jamais exposer la clé `service_role` côté client.
 - Les montants : toujours séparer FC et USD, jamais de conversion.
 - Tester sur mobile (responsive) et vérifier la console (aucune erreur).
@@ -143,13 +155,23 @@ C'est pourquoi `supabase/upgrade/` contient 10 fichiers séparés.
 - Réglages : devise par défaut.
 - PWA : manifeste, icônes, service worker, installable.
 - Déploiement : dépôt GitHub + `netlify.toml` (site statique sans build, publish `.`).
+- **Console superadmin** : connexion dédiée, vue de tous les garages, totaux plateforme,
+  recherche, détail par garage (dépositaires, véhicules, mouvements). Accès par
+  `#/superadmin` ou **Ctrl + Espace** depuis le login ; droits vérifiés par RPC.
+  SQL : `supabase/superadmin/01…09` (à exécuter une fois dans Supabase).
+- Lien « Configuration Supabase » **retiré** de la page de connexion (l'écran reste
+  accessible par `#/setup` en secours).
 
 ### Dernières actions (09/12/2026)
 - `DEFAULT_CONFIG` rempli (URL + clé anon) → plus d'écran de configuration.
-- `sw.js` → `kongo-nova-trans-v8`.
+- `sw.js` → `kongo-nova-trans-v11`.
 - `netlify.toml` ajouté (`command = ""`, `publish = "."`).
 - Données de test **supprimées** : 3 dépôts + 2 sorties. Conservés : 1 dépositaire test + 1 véhicule.
-- Commit `e01f195` poussé sur `main`.
+- **Préparation PWABuilder / APK** : manifeste complété, en-têtes Netlify, `.well-known/assetlinks.json`
+  (modèle) et guide `PWABUILDER.md`.
+- **Superadmin** : table `platform_admins`, RPC `platform_*`, scripts SQL unitaires et
+  console `js/superadmin.js` ajoutés ; lien de configuration retiré du login.
+- Dépôt GitHub suivi : `main` (derniers commits : `e01f195`, `923ec0c`).
 - **Confirmation email Supabase : désactivée** (pour les tests ; à réactiver avant prod réelle).
 
 ### ⚠️ Informations sensibles NON stockées ici
@@ -165,6 +187,16 @@ dans un gestionnaire de mots de passe ou une note privée.
 - Réglages attendus : **Build command** vide, **Publish directory** `.`, **Base directory** vide.
 - `netlify.toml` impose déjà ces valeurs et met `sw.js` / `index.html` / le manifeste en `no-cache`.
 - Grâce au routage par `#`, aucune redirection SPA n'est nécessaire.
+
+### Application Android (APK/AAB) — PWABuilder
+Préparé pour PWABuilder (guide complet : `PWABUILDER.md`).
+- Manifeste complet : icônes 192/512 + maskable, `display: standalone`,
+  `prefer_related_applications: false`.
+- `manifest.webmanifest` servi en `application/manifest+json` (Netlify).
+- `.well-known/assetlinks.json` = **modèle** : y remplacer le `package_name` et l'empreinte
+  **SHA-256** fournie par PWABuilder (sinon la barre d'adresse reste visible dans l'APK).
+- Package ID conseillé : `com.kongonovatrans.app`.
+- Toujours tester sur un site **HTTPS public** (Netlify), jamais en local.
 
 ---
 
@@ -204,8 +236,12 @@ dans un gestionnaire de mots de passe ou une note privée.
 | Une ancienne version s'affiche | Recharger 2×, vider le cache, ou incrémenter `VERSION` dans `sw.js`. |
 | Netlify : « Build script returned non-zero » | Build command doit être **vide** (`netlify.toml` le force). |
 | Netlify : « Page not found » | Publish directory doit être `.`. |
+| APK avec barre d'adresse | `assetlinks.json` absent/incorrect, mauvais `package_name` ou empreinte SHA-256. Voir `PWABUILDER.md`. |
 | Le lien dépositaire ouvre la configuration | Lien ancien : régénérer le lien (il embarque `?c=`). |
 | Supabase gratuit en pause | Rouvrir le tableau de bord Supabase (pause après ~7 j d'inactivité). |
+| Ctrl + Espace n'ouvre rien | Être sur `#/login` ou `#/signup` ; sinon ouvrir directement `#/superadmin`. |
+| Superadmin : « Accès refusé » | Exécuter `supabase/superadmin/01…09` puis ajouter l'email dans `platform_admins` (fichier 08). |
+| Superadmin : « Accès réservé au super-administrateur » | Le compte connecté n'est pas dans `platform_admins`. |
 
 ### Comptes & données de test
 - Un garage de test « Garage Test KNT » existe, avec 1 dépositaire et 1 véhicule.

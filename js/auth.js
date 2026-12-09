@@ -97,9 +97,6 @@ export function renderAuth(app, mode = 'login', notice = '') {
             : `Vous avez déjà un compte ? <a href="#/login">Se connecter</a>`}
         </div>
 
-        <div class="auth-switch" style="margin-top:10px">
-          <a href="#/setup" style="color:var(--muted);font-weight:550;font-size:12px">Configuration Supabase</a>
-        </div>
       </div>
     </main>
   </div>`;

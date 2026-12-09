@@ -769,5 +769,169 @@ begin
 end $$;
 
 -- ============================================================================
+-- 10. SUPERADMIN PLATEFORME (gestion de tous les garages)
+--     Table sans politique + RPC SECURITY DEFINER réservées aux admins.
+-- ============================================================================
+
+create table if not exists public.platform_admins (
+  user_id    uuid primary key references auth.users (id) on delete cascade,
+  email      text,
+  created_at timestamptz not null default now()
+);
+
+alter table public.platform_admins enable row level security;
+revoke all on public.platform_admins from anon, authenticated;
+
+create or replace function public.platform_is_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.platform_admins where user_id = auth.uid()
+  );
+$$;
+
+create or replace function public.platform_overview()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v jsonb;
+begin
+  if not public.platform_is_admin() then
+    raise exception 'Accès réservé au super-administrateur.' using errcode = 'P0001';
+  end if;
+
+  select jsonb_build_object(
+    'admin_email', (select email from auth.users where id = auth.uid()),
+    'totals', jsonb_build_object(
+      'tenants', (select count(*) from public.tenants),
+      'depositors', (select count(*) from public.depositors),
+      'vehicles', (select count(*) from public.vehicles),
+      'deposits_count', (select count(*) from public.deposits),
+      'withdrawals_count', (select count(*) from public.withdrawals),
+      'deposits_usd', coalesce((select sum(amount) from public.deposits where currency = 'USD'), 0),
+      'deposits_fc',  coalesce((select sum(amount) from public.deposits where currency = 'FC'), 0),
+      'withdrawals_usd', coalesce((select sum(amount) from public.withdrawals where currency = 'USD'), 0),
+      'withdrawals_fc',  coalesce((select sum(amount) from public.withdrawals where currency = 'FC'), 0)
+    ),
+    'tenants', coalesce((
+      select jsonb_agg(obj order by created_at desc)
+      from (
+        select
+          jsonb_build_object(
+            'id', t.id,
+            'name', t.name,
+            'default_currency', t.default_currency,
+            'created_at', t.created_at,
+            'owner_email', u.email,
+            'depositors', (select count(*) from public.depositors d where d.tenant_id = t.id),
+            'vehicles', (select count(*) from public.vehicles v where v.tenant_id = t.id),
+            'deposits_count', (select count(*) from public.deposits dp where dp.tenant_id = t.id),
+            'withdrawals_count', (select count(*) from public.withdrawals w where w.tenant_id = t.id),
+            'deposits_usd', coalesce((select sum(amount) from public.deposits dp where dp.tenant_id = t.id and dp.currency = 'USD'), 0),
+            'deposits_fc',  coalesce((select sum(amount) from public.deposits dp where dp.tenant_id = t.id and dp.currency = 'FC'), 0),
+            'withdrawals_usd', coalesce((select sum(amount) from public.withdrawals w where w.tenant_id = t.id and w.currency = 'USD'), 0),
+            'withdrawals_fc',  coalesce((select sum(amount) from public.withdrawals w where w.tenant_id = t.id and w.currency = 'FC'), 0),
+            'last_activity', greatest(
+              coalesce((select max(created_at) from public.deposits dp where dp.tenant_id = t.id), t.created_at),
+              coalesce((select max(created_at) from public.withdrawals w where w.tenant_id = t.id), t.created_at)
+            )
+          ) as obj,
+          t.created_at
+        from public.tenants t
+        left join auth.users u on u.id = t.owner_id
+      ) s
+    ), '[]'::jsonb)
+  ) into v;
+
+  return v;
+end;
+$$;
+
+create or replace function public.platform_tenant_detail(p_tenant uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v jsonb;
+begin
+  if not public.platform_is_admin() then
+    raise exception 'Accès réservé au super-administrateur.' using errcode = 'P0001';
+  end if;
+
+  select jsonb_build_object(
+    'tenant', jsonb_build_object(
+      'id', t.id,
+      'name', t.name,
+      'default_currency', t.default_currency,
+      'created_at', t.created_at,
+      'owner_email', u.email
+    ),
+    'totals', jsonb_build_object(
+      'deposits_usd', coalesce((select sum(amount) from public.deposits where tenant_id = t.id and currency = 'USD'), 0),
+      'deposits_fc',  coalesce((select sum(amount) from public.deposits where tenant_id = t.id and currency = 'FC'), 0),
+      'withdrawals_usd', coalesce((select sum(amount) from public.withdrawals where tenant_id = t.id and currency = 'USD'), 0),
+      'withdrawals_fc',  coalesce((select sum(amount) from public.withdrawals where tenant_id = t.id and currency = 'FC'), 0)
+    ),
+    'depositors', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', d.id, 'name', d.name, 'phone', d.phone, 'active', d.active, 'created_at', d.created_at
+      ) order by d.name)
+      from public.depositors d where d.tenant_id = t.id
+    ), '[]'::jsonb),
+    'vehicles', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', v.id, 'plate', v.plate, 'model', v.model, 'status', v.status, 'daily_rate', v.daily_rate
+      ) order by v.plate)
+      from public.vehicles v where v.tenant_id = t.id
+    ), '[]'::jsonb),
+    'movements', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'type', type, 'amount', amount, 'currency', currency, 'at', at, 'label', label
+      ) order by at desc)
+      from (
+        select 'deposit' as type, amount, currency, created_at as at, coalesce(note, '') as label
+        from public.deposits where tenant_id = t.id
+        union all
+        select 'withdrawal', amount, currency, created_at, description
+        from public.withdrawals where tenant_id = t.id
+        order by at desc
+        limit 30
+      ) m
+    ), '[]'::jsonb)
+  ) into v
+  from public.tenants t
+  left join auth.users u on u.id = t.owner_id
+  where t.id = p_tenant;
+
+  if v is null then
+    raise exception 'Garage introuvable.' using errcode = 'P0001';
+  end if;
+
+  return v;
+end;
+$$;
+
+revoke all on function public.platform_is_admin() from public;
+revoke all on function public.platform_overview() from public;
+revoke all on function public.platform_tenant_detail(uuid) from public;
+grant execute on function public.platform_is_admin(), public.platform_overview(), public.platform_tenant_detail(uuid) to authenticated;
+
+-- Pour désigner un superadmin, exécutez (en remplaçant l'email) :
+--   insert into public.platform_admins (user_id, email)
+--   select id, email from auth.users where email = 'votre@email.com'
+--   on conflict (user_id) do nothing;
+
+-- ============================================================================
 --  Terminé. Pensez à créer votre compte dans l'app, puis votre garage.
 -- ============================================================================

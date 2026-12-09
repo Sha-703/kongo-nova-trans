@@ -5,6 +5,7 @@ import { db, resetClient } from './db.js';
 import { renderAuth } from './auth.js';
 import { renderOwnerApp, loadTenant, renderOnboarding } from './owner.js';
 import { renderDepositorApp } from './depositor.js';
+import { renderSuperAdmin } from './superadmin.js';
 import { icon, brandMark, esc, toast, mapSupabaseError, appBaseUrl, decodeConfigParam } from './ui.js';
 
 const app = document.getElementById('app');
@@ -79,6 +80,13 @@ async function boot() {
 
   if (path[0] === 'join' && path[1]) {
     await renderDepositorApp(app, path[1]);
+    return;
+  }
+
+  // Console plateforme : accessible avant la vérification du garage, car un
+  // superadmin n'a pas forcément de tenant. Les droits sont contrôlés par RPC.
+  if (path[0] === 'superadmin') {
+    await renderSuperAdmin(app, session);
     return;
   }
 
@@ -248,6 +256,18 @@ function renderBootError(target, error) {
    -------------------------------------------------------------------------- */
 
 window.addEventListener('hashchange', () => boot());
+
+// Raccourci superadmin depuis la page de connexion : Ctrl + Espace.
+window.addEventListener('keydown', (event) => {
+  if (!event.ctrlKey || (event.code !== 'Space' && event.key !== ' ' && event.key !== 'Spacebar')) return;
+
+  const hash = location.hash.replace(/^#\/?/, '');
+  const onLogin = !hash || hash.startsWith('login') || hash.startsWith('signup');
+  if (!onLogin) return;
+
+  event.preventDefault();
+  location.hash = '#/superadmin';
+});
 
 // Invite d'installation PWA
 window.addEventListener('beforeinstallprompt', (event) => {
