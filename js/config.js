@@ -6,9 +6,14 @@
 */
 
 export const DEFAULT_CONFIG = {
-  url: 'https://hitmuvxsflteygeyacjnc.supabase.co',
+  url: 'https://hitmuvxsfltegeyacjnc.supabase.co',
   anonKey: 'sb_publishable_b2txEtca2uZWhcDEyeAJ_A_HCNWuM3u'
 };
+
+// Ancienne URL fautive (lettre en trop) enregistrée dans le navigateur de
+// certains appareils via un lien dépositaire ou l'écran de configuration.
+// On l'ignore pour éviter un blocage « Load failed ».
+const RETIRED_URLS = ['https://hitmuvxsflteygeyacjnc.supabase.co'];
 
 const KEY = 'kongo-nova-trans.supabase.config';
 
@@ -23,8 +28,12 @@ export function getConfig() {
     url: (stored && stored.url) || DEFAULT_CONFIG.url || '',
     anonKey: (stored && stored.anonKey) || DEFAULT_CONFIG.anonKey || ''
   };
+  let url = String(config.url).trim().replace(/\/+$/, '');
+  if (RETIRED_URLS.includes(url)) {
+    url = String(DEFAULT_CONFIG.url || '').trim().replace(/\/+$/, '');
+  }
   return {
-    url: String(config.url).trim().replace(/\/+$/, ''),
+    url,
     anonKey: String(config.anonKey).trim()
   };
 }

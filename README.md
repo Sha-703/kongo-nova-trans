@@ -59,6 +59,10 @@ export const DEFAULT_CONFIG = {
 
 Ainsi, **tous les appareils** (patron comme dépositaires) fonctionnent sans écran de configuration.
 
+> ✅ **Le projet est déjà configuré** dans ce dépôt : `DEFAULT_CONFIG` contient l'URL et la clé `anon` du projet Supabase. Il n'y a rien à remplir pour l'utiliser.
+>
+> ⚠️ Si tu changes de projet Supabase, recopie **exactement** le *Project URL*. Une seule lettre de différence dans la référence (par exemple `…flteygey…` au lieu de `…fltegey…`) pointe vers un domaine inexistant et l'application affiche **« Load failed »**. Les anciennes URL fautives enregistrées dans un navigateur sont ignorées automatiquement (`RETIRED_URLS` dans `js/config.js`).
+
 ### Option B — laisser vide
 
 L'application affiche un écran **Configuration Supabase** au premier lancement. La configuration est enregistrée dans le navigateur de l'appareil.
@@ -105,6 +109,18 @@ Oui : l'application doit être **en ligne** pour que les liens des dépositaires
 3. Netlify fournit immédiatement une adresse HTTPS du type `https://xxxx.netlify.app`.
 4. Crée un compte gratuit pour conserver le site et pouvoir le mettre à jour.
 5. Dans Supabase → **Authentication → URL Configuration**, mets cette adresse en **Site URL** et ajoute-la aux **Redirect URLs**.
+
+### Netlify connecté à GitHub (méthode utilisée)
+
+Ce dépôt est relié à Netlify : chaque `git push` sur `main` redéploie le site automatiquement.
+
+- **Build command** : vide
+- **Publish directory** : `.`
+- **Base directory** : vide
+
+Ces réglages sont déjà imposés par [`netlify.toml`](netlify.toml). En cas de doute, vérifie-les dans **Site configuration → Build & deploy**.
+
+Les fichiers sensibles au cache (`sw.js`, `index.html`, manifeste) sont servis en `no-cache` : après un déploiement, recharge deux fois la page pour récupérer la nouvelle version.
 
 ### Autres hébergeurs gratuits
 
@@ -153,6 +169,19 @@ L'application s'ouvre alors en plein écran, comme une application native. Le mo
 4. Enregistre : le mouvement apparaît aussitôt chez le patron.
 5. Consulte son solde (dépôts − sorties) et ses derniers mouvements, puis peut se déconnecter.
 
+### Super-administrateur (plateforme)
+
+Réservé au propriétaire de l'application (pas au patron d'un garage).
+
+1. Depuis la page de connexion, appuie sur **Ctrl + Espace** (ou ouvre `#/superadmin`).
+2. Connecte-toi avec un compte dont l'email figure dans la table `public.platform_admins`.
+3. La console affiche **tous les garages**, les totaux de la plateforme (FC et USD séparés),
+   une recherche, et le détail de chaque garage (dépositaires, véhicules, derniers mouvements).
+
+L'installation se fait une seule fois avec les scripts de [`supabase/superadmin/`](supabase/superadmin/)
+(voir le guide `README.md` de ce dossier). Tant qu'ils ne sont pas exécutés, `#/superadmin`
+affiche « Installation requise ».
+
 ---
 
 ## 8. Sécurité et limites
@@ -185,10 +214,17 @@ js/
   auth.js                 Connexion / inscription du patron
   owner.js                Espace patron (dashboard, dépositaires, véhicules…)
   depositor.js            Espace dépositaire (code, dépôts, sorties)
+  superadmin.js           Console plateforme (tous les garages, détail, recherche)
   ui.js                   Formatage FR, toasts, modales, icônes, export CSV
+
+netlify.toml              Hébergement Netlify (publish ".", sans build)
+.well-known/assetlinks.json  Vérification de l'APK Android (PWABuilder)
+PWABUILDER.md             Guide pas à pas APK/AAB Android
 
 supabase/schema.sql       Schéma complet : tables, RLS, RPC, temps réel
 supabase/upgrade-sorties.sql  Mise à niveau : ajoute les sorties à une base existante
+supabase/upgrade/         La même migration en 10 scripts d'une seule instruction
+supabase/superadmin/      Console plateforme : SQL + guide d'installation
 vendor/supabase.js        Librairie Supabase (UMD, chargée localement)
 icons/                    Icônes PWA (192, 512, maskable, Apple)
 tools/make-icons.ps1      Regénère les icônes PNG (PowerShell / GDI+)
@@ -201,6 +237,7 @@ tools/make-icons.ps1      Regénère les icônes PNG (PowerShell / GDI+)
 | Problème | Cause probable / solution |
 | --- | --- |
 | « Impossible de charger vos données » | Le script SQL n'a pas été exécuté, ou l'URL / la clé `anon` est incorrecte. |
+| **« Load failed »** à l'inscription ou à la connexion | L'URL Supabase est erronée ou le projet n'existe plus : vérifie le *Project URL* dans `js/config.js` (une seule lettre de différence suffit) et l'état du projet dans Supabase. |
 | « Email ou mot de passe incorrect » | La confirmation d'email est activée : confirme l'adresse, ou désactive-la dans Supabase. |
 | Connexion OK mais écran de configuration du garage | Le script SQL n'a pas créé les tables, ou le compte n'a pas encore de garage. |
 | Les dépôts n'arrivent pas en direct | Vérifie que `deposits` est dans la publication `supabase_realtime`, puis recharge la page. |
@@ -214,6 +251,13 @@ tools/make-icons.ps1      Regénère les icônes PNG (PowerShell / GDI+)
 
 ## 11. État du projet
 
-L'application est complète et fonctionnelle sur un projet Supabase réel : dépôts, sorties, solde, véhicules, dépositaires, temps réel et export CSV.
+L'application est complète et fonctionnelle sur un projet Supabase réel : dépôts, sorties, solde, véhicules, dépositaires, temps réel, export CSV et console superadmin.
 
-Prochaines étapes possibles : remplir `DEFAULT_CONFIG`, déployer sur Netlify, puis utiliser le parcours complet patron + dépositaire sur téléphone.
+Le site est hébergé sur Netlify et se redéploie à chaque `git push` sur `main`. L'URL et la clé `anon` du projet Supabase sont déjà renseignées dans `js/config.js`.
+
+Prochaines étapes possibles :
+
+- tester le parcours complet patron + dépositaire sur un téléphone réel ;
+- générer l'APK/AAB avec **PWABuilder** (voir `PWABUILDER.md`) ;
+- exécuter les scripts `supabase/superadmin/01…09` si la console plateforme n'est pas encore active ;
+- ajouter les prochains lots de la feuille de route (remises de caisse, catégories de sorties, échéances véhicules…).

@@ -97,7 +97,7 @@ deploy/                    Copie prête à déployer (ignorée par Git)
 
 ## 5. Base de données Supabase
 
-- **Projet** : `hitmuvxsflteygeyacjnc` → `https://hitmuvxsflteygeyacjnc.supabase.co`
+- **Projet** : `hitmuvxsfltegeyacjnc` → `https://hitmuvxsfltegeyacjnc.supabase.co`
 - URL + clé `anon` : dans `js/config.js` (`DEFAULT_CONFIG`).
 - **Tables** : `tenants`, `vehicles`, `depositors`, `deposits`, `withdrawals`,
   `depositor_sessions`, `platform_admins`.
@@ -132,7 +132,7 @@ C'est pourquoi `supabase/upgrade/` contient 10 fichiers séparés.
 
 - Rester cohérent avec le style existant (modules ES, noms en camelCase, UI en français).
 - **Toute modification d'un fichier client** → incrémenter `VERSION` dans `sw.js`
-  (actuellement `kongo-nova-trans-v12`), sinon une ancienne version peut rester en cache.
+  (actuellement `kongo-nova-trans-v13`), sinon une ancienne version peut rester en cache.
 - Ne jamais exposer la clé `service_role` côté client.
 - Les montants : toujours séparer FC et USD, jamais de conversion.
 - Tester sur mobile (responsive) et vérifier la console (aucune erreur).
@@ -167,17 +167,20 @@ C'est pourquoi `supabase/upgrade/` contient 10 fichiers séparés.
 
 ### Dernières actions (09/12/2026)
 - `DEFAULT_CONFIG` rempli (URL + clé anon) → plus d'écran de configuration.
-- `sw.js` → `kongo-nova-trans-v12` (message d'erreur réseau Supabase plus clair).
+- **URL Supabase corrigée** : `hitmuvxsflteygeyacjnc` (lettre en trop, DNS inexistant)
+  → `hitmuvxsfltegeyacjnc`. C'était la cause du « Load failed » à l'inscription.
+  Les anciennes URL enregistrées dans le navigateur sont ignorées (`RETIRED_URLS`).
+- `sw.js` → `kongo-nova-trans-v13` (correctif URL Supabase + messages réseau plus clairs).
 - `netlify.toml` ajouté (`command = ""`, `publish = "."`).
 - Données de test **supprimées** : 3 dépôts + 2 sorties. Conservés : 1 dépositaire test + 1 véhicule.
 - **Préparation PWABuilder / APK** : manifeste complété, en-têtes Netlify, `.well-known/assetlinks.json`
   (modèle) et guide `PWABUILDER.md`.
 - **Superadmin** : table `platform_admins`, RPC `platform_*`, scripts SQL unitaires et
   console `js/superadmin.js` ajoutés ; lien de configuration retiré du login.
-- ⚠️ **SQL superadmin pas encore exécuté dans Supabase** : lancer `supabase/superadmin/01…09`
-  puis ajouter l'email admin (fichier 08). En attendant, `#/superadmin` affiche
-  « Installation requise ».
-- Dépôt GitHub suivi : `main` (derniers commits : `923ec0c`, `d3145b6`).
+- **SQL superadmin** : les fonctions `platform_*` répondent sur le projet (accès anon refusé,
+  c'est normal). S'il manque un accès, ajouter l'email admin via le fichier 08.
+- Dossier local unique : `C:\Users\Admin\Documents\Default Project\Kongo Nova Trans`.
+- Dépôt GitHub suivi : `main` (dernier commit : voir `git log -1`).
 - **Confirmation email Supabase : désactivée** (pour les tests ; à réactiver avant prod réelle).
 
 ### ⚠️ Informations sensibles NON stockées ici
