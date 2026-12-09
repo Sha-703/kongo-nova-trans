@@ -177,10 +177,16 @@ Réservé au propriétaire de l'application (pas au patron d'un garage).
 2. Connecte-toi avec un compte dont l'email figure dans la table `public.platform_admins`.
 3. La console affiche **tous les garages**, les totaux de la plateforme (FC et USD séparés),
    une recherche, et le détail de chaque garage (dépositaires, véhicules, derniers mouvements).
+4. **Tout est modifiable** depuis la console : créer / modifier / supprimer un garage, ajouter /
+   modifier / supprimer un dépositaire ou un véhicule, supprimer un dépôt ou une sortie, et
+   gérer la liste des superadmins (bouton **Admins**).
 
 L'installation se fait une seule fois avec les scripts de [`supabase/superadmin/`](supabase/superadmin/)
 (voir le guide `README.md` de ce dossier). Tant qu'ils ne sont pas exécutés, `#/superadmin`
 affiche « Installation requise ».
+
+Pour créer un garage, le compte patron doit déjà exister (inscription normale). Le mot de
+passe reste géré par Supabase : la console ne le voit ni ne le modifie.
 
 ---
 
@@ -259,5 +265,5 @@ Prochaines étapes possibles :
 
 - tester le parcours complet patron + dépositaire sur un téléphone réel ;
 - générer l'APK/AAB avec **PWABuilder** (voir `PWABUILDER.md`) ;
-- exécuter les scripts `supabase/superadmin/01…09` si la console plateforme n'est pas encore active ;
+- exécuter les scripts `supabase/superadmin/01…21` si la console plateforme n'est pas encore active (ou `06` puis `10…21` si elle existe déjà) ;
 - ajouter les prochains lots de la feuille de route (remises de caisse, catégories de sorties, échéances véhicules…).

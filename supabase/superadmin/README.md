@@ -22,6 +22,25 @@ que l’instruction au curseur) :
 | 7 | `07-grant-execute.sql` | verrouille / autorise les RPC |
 | 8 | `08-add-first-admin.sql` | ajoute **ton** compte comme superadmin |
 | 9 | `09-reload-cache.sql` | recharge le cache PostgREST |
+| 10 | `10-function-save-tenant.sql` | créer / modifier un garage |
+| 11 | `11-function-delete-tenant.sql` | supprimer un garage |
+| 12 | `12-function-save-depositor.sql` | créer / modifier un dépositaire |
+| 13 | `13-function-delete-depositor.sql` | supprimer un dépositaire |
+| 14 | `14-function-save-vehicle.sql` | créer / modifier un véhicule |
+| 15 | `15-function-delete-vehicle.sql` | supprimer un véhicule |
+| 16 | `16-function-delete-movement.sql` | supprimer un dépôt ou une sortie |
+| 17 | `17-function-list-users.sql` | lister les comptes patron |
+| 18 | `18-function-admin-list.sql` | lister les superadmins |
+| 19 | `19-function-admin-add.sql` | ajouter un superadmin |
+| 20 | `20-function-admin-remove.sql` | retirer un superadmin |
+| 21 | `21-grant-execute-crud.sql` | verrouille / autorise les RPC CRUD |
+
+> Si la console était déjà installée avant l’ajout du CRUD, exécute simplement les
+> fichiers **06** (nouvelle version, pour les identifiants de mouvements) puis
+> **10 à 21**. Les autres n’ont pas besoin d’être relancés.
+>
+> Après le fichier **21**, réexécute **`09-reload-cache.sql`** pour que l’API voie
+> immédiatement toutes les nouvelles fonctions.
 
 ## 2. Désigner le superadmin
 
@@ -44,6 +63,12 @@ l’utilisateur correspondant dans `platform_admins`.
 3. Connecte-toi avec l’email autorisé.
 4. La console affiche tous les garages, les totaux de la plateforme et le détail de
    chaque garage.
+5. **Tout est modifiable** : créer / modifier / supprimer un garage, ajouter / modifier /
+   supprimer un dépositaire ou un véhicule, supprimer un dépôt ou une sortie, et gérer
+   la liste des superadmins (bouton **Admins**).
+
+> La création d’un garage exige un **compte patron déjà inscrit** (le propriétaire).
+> Le mot de passe reste géré par Supabase : la console ne le voit ni ne le modifie.
 
 ## Dépannage
 

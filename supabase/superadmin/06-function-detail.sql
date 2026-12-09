@@ -41,13 +41,13 @@ begin
     ), '[]'::jsonb),
     'movements', coalesce((
       select jsonb_agg(jsonb_build_object(
-        'type', type, 'amount', amount, 'currency', currency, 'at', at, 'label', label
+        'id', id, 'type', type, 'amount', amount, 'currency', currency, 'at', at, 'label', label
       ) order by at desc)
       from (
-        select 'deposit' as type, amount, currency, created_at as at, coalesce(note, '') as label
+        select id, 'deposit' as type, amount, currency, created_at as at, coalesce(note, '') as label
         from public.deposits where tenant_id = t.id
         union all
-        select 'withdrawal', amount, currency, created_at, description
+        select id, 'withdrawal', amount, currency, created_at, description
         from public.withdrawals where tenant_id = t.id
         order by at desc
         limit 30

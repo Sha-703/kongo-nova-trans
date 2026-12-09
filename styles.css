@@ -1775,6 +1775,43 @@ button, input, select, textarea {
 .sa-in { color: var(--green); font-weight: 650; font-size: 12.5px; }
 .sa-out { color: var(--red); font-weight: 650; font-size: 12.5px; }
 
+.sa-detail-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.sa-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 16px 0 4px;
+}
+.sa-section-head .sa-section-title { margin: 0; }
+
+.sa-line-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.sa-line-actions .icon-btn { width: 30px; height: 30px; }
+
+.sa-admin-add {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.sa-admin-add .input { flex: 1 1 auto; }
+.sa-admin-list { margin-top: 14px; }
+
+@media (max-width: 620px) {
+  .sa-admin-add { flex-wrap: wrap; }
+  .sa-admin-add .input { flex: 1 1 100%; }
+}
+
 @media (max-width: 620px) {
   .sa-auth-card { padding: 22px 18px; }
   .sa-tenant-money { grid-template-columns: 1fr; gap: 6px; }

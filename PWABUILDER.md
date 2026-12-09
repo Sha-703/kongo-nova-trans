@@ -105,6 +105,7 @@ la barre d'adresse restera visible.
 | `/.well-known/assetlinks.json` renvoie 404 | Le fichier n'est pas déployé (vérifier le dossier `.well-known` dans le dépôt) ou Netlify n'a pas redéployé. |
 | PWABuilder : « Manifest not found » | URL saisie avec `#/...` ou site non déployé ; utiliser l'URL racine. |
 | PWABuilder : « Icons missing » | Vérifier `icons/icon-192.png` et `icons/icon-512.png` accessibles en HTTPS. |
+| PWABuilder : « Failed. Status code 500 — Couldn't find a suitable base image » | **Bug côté PWABuilder** (service de génération d'images / DNS) depuis le 3/12/2026, même avec des icônes 512×512 et 1024×1024 valides. Ne pas modifier le manifeste. Réessayer plus tard, ou choisir la cible **Android** pour un APK. |
 | « App not installed » | Désinstaller l'ancienne version, vérifier la signature, ou réinstaller l'APK. |
 | Page blanche dans l'app | Vérifier que le site HTTPS fonctionne dans Chrome sur le même téléphone. |
 | Mise à jour refusée sur Play | La clé de signature a changé : réutiliser la **même** clé `.keystore`. |

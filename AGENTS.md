@@ -87,7 +87,7 @@ tools/make-icons.ps1       Génération des icônes
 supabase/schema.sql        Source de vérité : tables, index, RLS, RPC, Realtime
 supabase/upgrade-sorties.sql        Migration « sorties » complète (référence)
 supabase/upgrade/01..10-*.sql       Même migration en 10 fichiers d'UNE instruction
-supabase/superadmin/01..09-*.sql    Console plateforme, scripts d'UNE instruction
+supabase/superadmin/01..21-*.sql    Console plateforme, scripts d'UNE instruction
 supabase/superadmin/README.md       Guide d'installation de la console superadmin
 README.md                  Guide utilisateur complet (Supabase, déploiement, PWA…)
 deploy/                    Copie prête à déployer (ignorée par Git)
@@ -116,6 +116,10 @@ deploy/                    Copie prête à déployer (ignorée par Git)
   - `tenant_stats(p_tenant)` → `{ totals, today, count, today_count, withdrawal_*, depositors[] }`
   - **Superadmin** : `platform_is_admin()` → bool ; `platform_overview()` → tous les
     garages + totaux plateforme ; `platform_tenant_detail(p_tenant)` → détail d'un garage.
+    CRUD : `platform_save_tenant`, `platform_delete_tenant`, `platform_save_depositor`,
+    `platform_delete_depositor`, `platform_save_vehicle`, `platform_delete_vehicle`,
+    `platform_delete_movement`, `platform_users`, `platform_admin_list`,
+    `platform_add_admin`, `platform_remove_admin`.
     Table `platform_admins` sans politique RLS + accès direct révoqué.
 - Les erreurs RPC `P0001` doivent être affichées telles quelles.
 - Realtime : `postgres_changes` INSERT sur `public.deposits` **et** `public.withdrawals`,
@@ -132,7 +136,7 @@ C'est pourquoi `supabase/upgrade/` contient 10 fichiers séparés.
 
 - Rester cohérent avec le style existant (modules ES, noms en camelCase, UI en français).
 - **Toute modification d'un fichier client** → incrémenter `VERSION` dans `sw.js`
-  (actuellement `kongo-nova-trans-v13`), sinon une ancienne version peut rester en cache.
+  (actuellement `kongo-nova-trans-v14`), sinon une ancienne version peut rester en cache.
 - Ne jamais exposer la clé `service_role` côté client.
 - Les montants : toujours séparer FC et USD, jamais de conversion.
 - Tester sur mobile (responsive) et vérifier la console (aucune erreur).
@@ -161,7 +165,9 @@ C'est pourquoi `supabase/upgrade/` contient 10 fichiers séparés.
 - **Console superadmin** : connexion dédiée, vue de tous les garages, totaux plateforme,
   recherche, détail par garage (dépositaires, véhicules, mouvements). Accès par
   `#/superadmin` ou **Ctrl + Espace** depuis le login ; droits vérifiés par RPC.
-  SQL : `supabase/superadmin/01…09` (à exécuter une fois dans Supabase).
+  **CRUD complet** : créer/modifier/supprimer un garage, gérer dépositaires, véhicules et
+  mouvements, gérer la liste des superadmins. SQL : `supabase/superadmin/01…21`
+  (à exécuter une fois dans Supabase).
 - Lien « Configuration Supabase » **retiré** de la page de connexion (l'écran reste
   accessible par `#/setup` en secours).
 
@@ -170,7 +176,7 @@ C'est pourquoi `supabase/upgrade/` contient 10 fichiers séparés.
 - **URL Supabase corrigée** : `hitmuvxsflteygeyacjnc` (lettre en trop, DNS inexistant)
   → `hitmuvxsfltegeyacjnc`. C'était la cause du « Load failed » à l'inscription.
   Les anciennes URL enregistrées dans le navigateur sont ignorées (`RETIRED_URLS`).
-- `sw.js` → `kongo-nova-trans-v13` (correctif URL Supabase + messages réseau plus clairs).
+- `sw.js` → `kongo-nova-trans-v14` (correctif URL Supabase + CRUD superadmin).
 - `netlify.toml` ajouté (`command = ""`, `publish = "."`).
 - Données de test **supprimées** : 3 dépôts + 2 sorties. Conservés : 1 dépositaire test + 1 véhicule.
 - **Préparation PWABuilder / APK** : manifeste complété, en-têtes Netlify, `.well-known/assetlinks.json`
@@ -179,6 +185,12 @@ C'est pourquoi `supabase/upgrade/` contient 10 fichiers séparés.
   console `js/superadmin.js` ajoutés ; lien de configuration retiré du login.
 - **SQL superadmin** : les fonctions `platform_*` répondent sur le projet (accès anon refusé,
   c'est normal). S'il manque un accès, ajouter l'email admin via le fichier 08.
+- **Superadmin CRUD** : scripts `10…21` (garages, dépositaires, véhicules, mouvements,
+  admins) + boutons dans `js/superadmin.js`. `06-function-detail.sql` renvoie maintenant
+  l'`id` des mouvements (à réexécuter). `sw.js` → `v14`.
+- **PWABuilder** : l'erreur « Couldn't find a suitable base image » (Windows) est un bug
+  côté PWABuilder (service DNS/image), pas le manifeste ; ne pas modifier les icônes.
+  Pour un APK Android, choisir la cible **Android**, pas Windows.
 - Dossier local unique : `C:\Users\Admin\Documents\Default Project\Kongo Nova Trans`.
 - Dépôt GitHub suivi : `main` (dernier commit : voir `git log -1`).
 - **Confirmation email Supabase : désactivée** (pour les tests ; à réactiver avant prod réelle).
@@ -249,8 +261,10 @@ Préparé pour PWABuilder (guide complet : `PWABUILDER.md`).
 | Le lien dépositaire ouvre la configuration | Lien ancien : régénérer le lien (il embarque `?c=`). |
 | Supabase gratuit en pause | Rouvrir le tableau de bord Supabase (pause après ~7 j d'inactivité). |
 | Ctrl + Espace n'ouvre rien | Être sur `#/login` ou `#/signup` ; sinon ouvrir directement `#/superadmin`. |
-| Superadmin : « Accès refusé » | Exécuter `supabase/superadmin/01…09` puis ajouter l'email dans `platform_admins` (fichier 08). |
+| Superadmin : « Accès refusé » | Exécuter `supabase/superadmin/01…21` puis ajouter l'email dans `platform_admins` (fichier 08). |
 | Superadmin : « Accès réservé au super-administrateur » | Le compte connecté n'est pas dans `platform_admins`. |
+| Superadmin : boutons Ajouter/Modifier absents ou erreur « Could not find the function » | Exécuter `supabase/superadmin/06` puis `10…21` (CRUD). |
+| PWABuilder : « Couldn't find a suitable base image » | Bug PWABuilder (service d'images/DNS) depuis le 3/12/2026, pas le manifeste. Réessayer plus tard, ou choisir la cible **Android** pour un APK. |
 
 ### Comptes & données de test
 - Un garage de test « Garage Test KNT » existe, avec 1 dépositaire et 1 véhicule.
