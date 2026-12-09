@@ -26,6 +26,9 @@
 
 ## 2. Démarrer sur un nouvel ordinateur
 
+- **Dossier local (cet ordinateur)** : `C:\Users\Admin\Documents\Default Project\Kongo Nova Trans`
+  (tout le projet est dans ce seul dossier, y compris `.git`).
+
 ```powershell
 git clone https://github.com/Sha-703/kongo-nova-trans.git
 cd kongo-nova-trans
