@@ -164,7 +164,7 @@ async function loadData() {
 
   const [depRes, vehRes, txRes, outRes, statsRes] = await Promise.all([
     sb.from('depositors')
-      .select('id,name,phone,token,access_code,active,vehicle_id,created_at')
+      .select('*')
       .eq('tenant_id', t)
       .order('created_at', { ascending: true }),
     sb.from('vehicles')

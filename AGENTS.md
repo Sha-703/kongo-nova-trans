@@ -136,7 +136,7 @@ C'est pourquoi `supabase/upgrade/` contient 10 fichiers séparés.
 
 - Rester cohérent avec le style existant (modules ES, noms en camelCase, UI en français).
 - **Toute modification d'un fichier client** → incrémenter `VERSION` dans `sw.js`
-  (actuellement `kongo-nova-trans-v15`), sinon une ancienne version peut rester en cache.
+  (actuellement `kongo-nova-trans-v16`), sinon une ancienne version peut rester en cache.
 - Ne jamais exposer la clé `service_role` côté client.
 - Les montants : toujours séparer FC et USD, jamais de conversion.
 - Tester sur mobile (responsive) et vérifier la console (aucune erreur).
@@ -185,7 +185,7 @@ C'est pourquoi `supabase/upgrade/` contient 10 fichiers séparés.
   `supabase/upgrade-vehicle-link/01…15` (une instruction par fichier).
 - **Mobile-first** : barre de navigation fixe en bas sur ordinateur et mobile,
   sidebar retirée, contenu centré (760 px max), déconnexion dans la barre du haut.
-- `sw.js` → `kongo-nova-trans-v15`.
+- `sw.js` → `kongo-nova-trans-v16`.
 
 ### Actions (09/12/2026)
 - `DEFAULT_CONFIG` rempli (URL + clé anon) → plus d'écran de configuration.
