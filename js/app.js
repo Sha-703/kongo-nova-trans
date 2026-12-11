@@ -10,6 +10,7 @@ import { icon, brandMark, esc, toast, mapSupabaseError, appBaseUrl, decodeConfig
 
 const app = document.getElementById('app');
 let bootToken = 0;
+let tenantCache = null; // { userId, tenant } : évite de relire le garage à chaque navigation
 
 /* --------------------------------------------------------------------------
    Routage
@@ -106,13 +107,20 @@ async function boot() {
   }
 
   if (!session) {
+    tenantCache = null;
     renderAuth(app, path[0] === 'signup' ? 'signup' : 'login');
     return;
   }
 
   try {
-    const tenant = await loadTenant(session.user);
+    const cached = tenantCache && tenantCache.userId === session.user.id
+      ? tenantCache.tenant
+      : null;
+    const tenant = cached || await loadTenant(session.user);
     if (seq !== bootToken) return;
+
+    if (tenant) tenantCache = { userId: session.user.id, tenant };
+    else tenantCache = null;
 
     if (!tenant) {
       renderOnboarding(app, session.user);

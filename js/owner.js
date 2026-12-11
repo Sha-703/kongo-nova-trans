@@ -53,6 +53,7 @@ let renderSeq = 0;
 let channel = null;
 let channelTenant = null;
 let refreshTimer = null;
+let lastLoadAt = 0;
 let historyFilter = { q: '', currency: 'all', period: 'all', kind: 'all' };
 
 /* --------------------------------------------------------------------------
@@ -206,6 +207,8 @@ async function loadData() {
   } else {
     S.stats = normalizeStats(statsRes.data);
   }
+
+  lastLoadAt = Date.now();
 }
 
 function statsData() {
@@ -301,6 +304,34 @@ function scheduleRefresh() {
 async function refreshAll() {
   await loadData();
   paint();
+}
+
+let backgroundRefresh = null;
+
+/* Rafraîchit les données sans bloquer l'affichage (navigation interne). */
+function refreshInBackground() {
+  if (backgroundRefresh) return;
+  if (Date.now() - lastLoadAt < 3000) return; // données encore fraîches
+  const tenantId = S.tenant.id;
+  backgroundRefresh = (async () => {
+    try {
+      await loadData();
+      if (!rootEl || !rootEl.querySelector('.shell')) return;
+      if (!S.tenant || S.tenant.id !== tenantId) return;
+
+      // Ne pas réafficher par-dessus un champ en cours de saisie.
+      const active = document.activeElement;
+      if (active && rootEl.contains(active) && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName)) {
+        return;
+      }
+
+      paint();
+    } catch (error) {
+      console.warn('Rafraîchissement en arrière-plan impossible :', error);
+    } finally {
+      backgroundRefresh = null;
+    }
+  })();
 }
 
 /* --------------------------------------------------------------------------
@@ -427,23 +458,34 @@ export async function renderOwnerApp(app, ctx) {
   app.oninput = onAppInput;
   app.onchange = onAppChange;
 
+  // Données déjà en mémoire (navigation interne) : on affiche tout de suite,
+  // puis on rafraîchit en arrière-plan. Évite d'attendre Supabase à chaque clic.
+  const hasData = S.stats !== null;
+  const needsFetch = tenantChanged || !hasData;
+
   if (tenantChanged) {
     app.innerHTML = loadingScreen('Chargement de votre garage…');
   }
 
-  try {
-    await loadData();
-  } catch (error) {
+  if (needsFetch) {
+    try {
+      await loadData();
+    } catch (error) {
+      if (seq !== renderSeq) return;
+      console.error(error);
+      renderFatal(app, error);
+      return;
+    }
+
     if (seq !== renderSeq) return;
-    console.error(error);
-    renderFatal(app, error);
-    return;
+
+    ensureRealtime();
+    paint(routeChanged ? { toTop: true } : {});
+  } else {
+    ensureRealtime();
+    paint(routeChanged ? { toTop: true } : {});
+    refreshInBackground();
   }
-
-  if (seq !== renderSeq) return;
-
-  ensureRealtime();
-  paint(routeChanged ? { toTop: true } : {});
 
   // Raccourci PWA : « Nouveau dépôt ».
   if (pendingAction === 'deposit' && S.route === 'dashboard') {
