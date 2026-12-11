@@ -89,6 +89,8 @@ supabase/upgrade-sorties.sql        Migration « sorties » complète (référen
 supabase/upgrade/01..10-*.sql       Même migration en 10 fichiers d'UNE instruction
 supabase/superadmin/01..21-*.sql    Console plateforme, scripts d'UNE instruction
 supabase/superadmin/README.md       Guide d'installation de la console superadmin
+supabase/upgrade-security/01..23-*.sql  Durcissement sécurité, scripts d'UNE instruction
+supabase/upgrade-security/README.md     Guide d'installation du durcissement
 README.md                  Guide utilisateur complet (Supabase, déploiement, PWA…)
 deploy/                    Copie prête à déployer (ignorée par Git)
 ```
@@ -100,20 +102,23 @@ deploy/                    Copie prête à déployer (ignorée par Git)
 - **Projet** : `hitmuvxsfltegeyacjnc` → `https://hitmuvxsfltegeyacjnc.supabase.co`
 - URL + clé `anon` : dans `js/config.js` (`DEFAULT_CONFIG`).
 - **Tables** : `tenants`, `vehicles`, `depositors`, `deposits`, `withdrawals`,
-  `depositor_sessions`, `platform_admins`.
+  `depositor_sessions`, `platform_admins`, `audit_log`.
 - **Sécurité** : RLS activée partout, helper `public.owns_tenant(tenant_id)`.
   Le dépositaire n'accède aux données **que via des RPC** `security definer`.
+  Les codes d'accès sont **hachés (bcrypt)** via `pgcrypto` ; session dépositaire **7 jours**.
+  Journal d'audit automatique (`audit_log`, triggers) : jamais de code ni de jeton.
 - **RPC principales** :
-  - `create_depositor(p_tenant, p_name, p_phone, p_code, p_vehicle)` — voiture facultative
-  - `update_depositor(p_depositor, p_name, p_phone, p_code, p_active, p_vehicle)`
+  - `create_depositor(p_tenant, p_name, p_phone, p_code, p_vehicle)` — code haché, renvoyé en clair une fois
+  - `update_depositor(p_depositor, p_name, p_phone, p_code, p_active, p_vehicle)` — `p_code` vide = conserver
   - `delete_depositor(p_depositor)`
-  - `depositor_login(p_token, p_code)` → session
+  - `depositor_login(p_token, p_code)` → session (accepte le code en clair ou haché)
   - `depositor_home(p_session)` → `{ depositor, tenant, vehicle, vehicles[], totals:{USD,FC}, count, recent[],
     withdrawal_totals, withdrawal_count, recent_withdrawals[] }`
   - `depositor_add_deposit(...)`, `depositor_add_withdrawal(...)` : la voiture attribuée
     au dépositaire est appliquée automatiquement.
-  - `depositor_logout(p_session)`
+  - `depositor_logout(p_session)`, `depositor_logout_all(p_session)` (tous les appareils)
   - `tenant_stats(p_tenant)` → `{ totals, today, count, today_count, withdrawal_*, depositors[] }`
+  - `tenant_audit_log(p_tenant, p_limit)` → journal d'activité du garage (patron uniquement)
   - **Superadmin** : `platform_is_admin()` → bool ; `platform_overview()` → tous les
     garages + totaux plateforme ; `platform_tenant_detail(p_tenant)` → détail d'un garage.
     CRUD : `platform_save_tenant`, `platform_delete_tenant`, `platform_save_depositor`,
@@ -136,7 +141,7 @@ C'est pourquoi `supabase/upgrade/` contient 10 fichiers séparés.
 
 - Rester cohérent avec le style existant (modules ES, noms en camelCase, UI en français).
 - **Toute modification d'un fichier client** → incrémenter `VERSION` dans `sw.js`
-  (actuellement `kongo-nova-trans-v16`), sinon une ancienne version peut rester en cache.
+  (actuellement `kongo-nova-trans-v17`), sinon une ancienne version peut rester en cache.
 - Ne jamais exposer la clé `service_role` côté client.
 - Les montants : toujours séparer FC et USD, jamais de conversion.
 - Tester sur mobile (responsive) et vérifier la console (aucune erreur).
@@ -176,8 +181,17 @@ C'est pourquoi `supabase/upgrade/` contient 10 fichiers séparés.
   (à exécuter une fois dans Supabase).
 - Lien « Configuration Supabase » **retiré** de la page de connexion (l'écran reste
   accessible par `#/setup` en secours).
+- **Durcissement sécurité** (voir §12) : codes d'accès **hachés**, sessions **7 jours**,
+  bouton **« Déconnecter tous les appareils »**, **journal d'activité** dans Réglages,
+  en-têtes **CSP + HSTS**. SQL : `supabase/upgrade-security/01…23`.
 
 ### Dernières actions (11/12/2026)
+- **Sécurité (lots 5, 4, 3, 2)** : `pgcrypto` + codes bcrypt ; sessions dépositaire 7 jours ;
+  RPC `depositor_logout_all` ; table `audit_log` + triggers (garages, dépositaires, véhicules,
+  dépôts, sorties, sessions) ; RPC `tenant_audit_log` ; CSP + HSTS dans `netlify.toml`.
+  Le code n'est **plus réaffichable** (affiché une seule fois à la création ou régénération).
+- **Responsive** : modales ancrées en haut sur mobile (plus de saut à l'ouverture du clavier),
+  page non décalée horizontalement, montants fluides ; `sw.js` → `kongo-nova-trans-v17`.
 - **Voiture liée au dépositaire** : `depositors.vehicle_id` (facultatif, une voiture =
   un dépositaire par garage). Création/modification du dépositaire avec sélection du
   véhicule ; préselection automatique dans les dépôts/sorties ; voiture affichée sur
@@ -185,7 +199,6 @@ C'est pourquoi `supabase/upgrade/` contient 10 fichiers séparés.
   `supabase/upgrade-vehicle-link/01…15` (une instruction par fichier).
 - **Mobile-first** : barre de navigation fixe en bas sur ordinateur et mobile,
   sidebar retirée, contenu centré (760 px max), déconnexion dans la barre du haut.
-- `sw.js` → `kongo-nova-trans-v16`.
 
 ### Actions (09/12/2026)
 - `DEFAULT_CONFIG` rempli (URL + clé anon) → plus d'écran de configuration.
@@ -282,6 +295,9 @@ Préparé pour PWABuilder (guide complet : `PWABUILDER.md`).
 | « Could not find the column 'vehicle_id' » / erreur à la création d'un dépositaire | Exécuter `supabase/upgrade-vehicle-link/01…15` dans l'ordre (une instruction par fichier). |
 | « Ce véhicule est déjà attribué à un autre dépositaire » | Normal : une voiture ne peut être liée qu'à un seul dépositaire. Libérez-la d'abord. |
 | Superadmin : boutons Ajouter/Modifier absents ou erreur « Could not find the function » | Exécuter `supabase/superadmin/06` puis `10…21` (CRUD), puis `upgrade-vehicle-link/11…15` si le véhicule n'apparaît pas. |
+| « Could not find the function `depositor_logout_all` / `tenant_audit_log` » | Exécuter `supabase/upgrade-security/01…23` dans l'ordre (une instruction par fichier). |
+| « Journal indisponible » dans Réglages | La table `audit_log` ou la RPC `tenant_audit_log` n'existe pas : exécuter `upgrade-security/02…20`. |
+| Un dépositaire ne peut plus se connecter après migration | Exécuter `upgrade-security/14` **avant** `21` ; sinon les codes hachés ne sont pas reconnus. |
 | PWABuilder : « Couldn't find a suitable base image » | Bug PWABuilder (service d'images/DNS) depuis le 3/12/2026, pas le manifeste. Réessayer plus tard, ou choisir la cible **Android** pour un APK. |
 
 ### Comptes & données de test
@@ -297,3 +313,33 @@ Préparé pour PWABuilder (guide complet : `PWABUILDER.md`).
 - [ ] Lancer `serve.ps1` et vérifier la page de connexion.
 - [ ] Vérifier `sw.js` (`VERSION`).
 - [ ] Choisir le prochain lot dans §9 et le développer par étapes testables.
+
+---
+
+## 12. Durcissement sécurité (lots 5, 4, 3, 2)
+
+À exécuter **une fois**, dans l'ordre, dans **Supabase → SQL Editor** (une instruction
+par fichier : placer le curseur dans le fichier puis **Run**).
+Dossier : `supabase/upgrade-security/` — guide détaillé dans son `README.md`.
+
+| Fichier | Effet |
+| --- | --- |
+| `01` | active `pgcrypto` (hachage des codes) |
+| `02`–`05` | table `audit_log` + index + RLS + accès direct interdit |
+| `06`–`12` | triggers de journalisation (garages, dépositaires, véhicules, dépôts, sorties, sessions) |
+| `13` | sessions dépositaire **7 jours** (au lieu de 30) |
+| `14` | `depositor_login` avec **code haché** (ancien code en clair encore accepté) |
+| `15`–`16` | `create_depositor` / `update_depositor` avec code haché (code vide = conserver) |
+| `17`–`18` | `depositor_logout_all` : « déconnecter tous les appareils » |
+| `19`–`20` | `tenant_audit_log` : journal d'activité du patron |
+| `21` | hache les codes déjà stockés en clair |
+| `22` | met à jour `platform_save_depositor` (si la console superadmin est installée) |
+| `23` | recharge le cache PostgREST |
+
+> **Ordre important :** `14` à `16` **avant** `21`. Entre-temps la connexion accepte
+> encore les anciens codes en clair : pas de coupure de service.
+
+### Confirmation d'email (lot 1 — à faire par le propriétaire)
+Supabase → **Authentication → Providers → Email** → activer **Confirm email**.
+Puis, avant la mise en production, vérifier **Authentication → URL Configuration**
+(URL du site Netlify) pour que les liens de confirmation pointent au bon endroit.

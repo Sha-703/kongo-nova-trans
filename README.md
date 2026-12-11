@@ -30,6 +30,7 @@
    - Il peut être relancé sans danger : il ne supprime aucune donnée.
    - **Base déjà installée avant l'ajout des sorties ?** Exécute une seule fois [`supabase/upgrade-sorties.sql`](supabase/upgrade-sorties.sql) : il ajoute la table `withdrawals` et met à jour les fonctions concernées.
    - **Base déjà installée avant le lien voiture ↔ dépositaire ?** Exécute dans l'ordre les scripts de [`supabase/upgrade-vehicle-link/`](supabase/upgrade-vehicle-link/) (`01` à `15`, **une instruction par fichier**).
+   - **Base déjà installée avant le durcissement sécurité ?** Exécute dans l'ordre les scripts de [`supabase/upgrade-security/`](supabase/upgrade-security/) (`01` à `23`, **une instruction par fichier**). Ils activent le hachage des codes, le journal d'activité et les sessions de 7 jours.
 5. Va dans **Project Settings → API** et copie :
    - **Project URL** (ex. `https://abcdefgh.supabase.co`)
    - **anon public** key
@@ -195,8 +196,10 @@ passe reste géré par Supabase : la console ne le voit ni ne le modifie.
 
 - **Isolation des garages** : toutes les tables sont protégées par RLS via `owns_tenant()`. Un patron ne voit que ses données.
 - **Dépositaires sans compte** : ils accèdent uniquement via des fonctions `SECURITY DEFINER` (RPC), jamais directement aux tables.
-- **Code d'accès** : stocké en clair pour que le patron puisse le réafficher. Après **8 essais erronés**, le compte est bloqué **5 minutes**.
-- **Sessions dépositaire** : valables 30 jours. Changer le code ou désactiver le dépositaire coupe les sessions.
+- **Code d'accès** : stocké **haché** (bcrypt) et affiché **une seule fois** à la création ou lors d'un nouveau code. Il n'est plus réaffichable ensuite : en cas d'oubli, utilise « Nouveau code » sur la carte du dépositaire. Après **8 essais erronés**, le compte est bloqué **5 minutes**.
+- **Sessions dépositaire** : valables **7 jours**. Changer le code ou désactiver le dépositaire coupe les sessions ; le dépositaire peut aussi utiliser **« Déconnecter tous les appareils »**.
+- **Journal d'activité** : dépôts, sorties, connexions et modifications sont enregistrés automatiquement (table `audit_log`) et visibles par le patron dans **Réglages → Journal d'activité**. Aucun code ni jeton n'y est stocké.
+- **En-têtes de sécurité** : `netlify.toml` applique une **Content-Security-Policy** stricte et **HSTS** sur le site déployé.
 - **Montants** : `numeric(14,2)`, totaux **séparés par devise** (pas de conversion automatique).
 - **Historique** : l'interface charge les **500 dépôts et 500 sorties les plus récents** ; les statistiques globales (`tenant_stats`) portent sur tout l'historique.
 - **Solde** : calculé séparément par devise (dépôts − sorties), sans conversion automatique.
@@ -232,6 +235,7 @@ supabase/schema.sql       Schéma complet : tables, RLS, RPC, temps réel
 supabase/upgrade-sorties.sql  Mise à niveau : ajoute les sorties à une base existante
 supabase/upgrade/         La même migration en 10 scripts d'une seule instruction
 supabase/upgrade-vehicle-link/  Voiture attribuée au dépositaire (15 scripts unitaires)
+supabase/upgrade-security/  Hachage des codes, audit, sessions 7 jours (23 scripts unitaires)
 supabase/superadmin/      Console plateforme : SQL + guide d'installation
 vendor/supabase.js        Librairie Supabase (UMD, chargée localement)
 icons/                    Icônes PWA (192, 512, maskable, Apple)

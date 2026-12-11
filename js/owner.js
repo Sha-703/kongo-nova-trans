@@ -164,7 +164,7 @@ async function loadData() {
 
   const [depRes, vehRes, txRes, outRes, statsRes] = await Promise.all([
     sb.from('depositors')
-      .select('*')
+      .select('id,name,phone,token,active,vehicle_id,created_at')
       .eq('tenant_id', t)
       .order('created_at', { ascending: true }),
     sb.from('vehicles')
@@ -456,6 +456,7 @@ function paint({ toTop = false } = {}) {
   const y = window.scrollY;
   rootEl.innerHTML = shellHtml();
   if (S.route === 'history') paintHistory();
+  if (S.route === 'settings') loadAudit();
   if (toTop) window.scrollTo(0, 0);
   else window.scrollTo(0, y);
 }
@@ -821,8 +822,7 @@ function personCard(d) {
     </div>
 
     <div class="code-strip">
-      <span class="code-pill">${icon('key', 14)} ${esc(d.access_code)}</span>
-      <button class="icon-btn" data-act="depositor-copy-code" data-id="${d.id}" title="Copier le code" aria-label="Copier le code">${icon('copy', 16)}</button>
+      <span class="code-pill">${icon('lock', 14)} Code protégé</span>
       <button class="icon-btn" data-act="depositor-copy-link" data-id="${d.id}" title="Copier le lien" aria-label="Copier le lien">${icon('share', 16)}</button>
       <div class="spacer"></div>
       <button class="icon-btn" data-act="depositor-edit" data-id="${d.id}" title="Modifier" aria-label="Modifier">${icon('edit', 16)}</button>
@@ -1155,6 +1155,7 @@ function viewSettings() {
       </section>
     </div>
 
+    <div class="col" style="gap:18px">
     <section class="card settings-card">
       <h3>${icon('info', 18)} Comment ça marche</h3>
       <p class="small muted" style="line-height:1.65">
@@ -1182,7 +1183,80 @@ function viewSettings() {
         Kongo Nova Trans · version 1.0 · Données isolées par garage grâce aux règles de sécurité Supabase (RLS).
       </p>
     </section>
+
+    <section class="card settings-card">
+      <div class="row" style="justify-content:space-between;align-items:center;gap:10px">
+        <h3 style="margin:0">${icon('shield', 18)} Journal d’activité</h3>
+        <button class="icon-btn" data-act="audit-refresh" title="Actualiser" aria-label="Actualiser le journal">
+          ${icon('refresh', 16)}
+        </button>
+      </div>
+      <div id="audit-list" class="audit-list">
+        <div class="hint">Chargement…</div>
+      </div>
+      <p class="tiny muted" style="line-height:1.6">
+        Dépôts, sorties, connexions et modifications de votre garage. Aucun code d’accès n’y figure.
+      </p>
+    </section>
+    </div>
   </div>`;
+}
+
+/* --------------------------------------------------------------------------
+   Journal d'audit
+   -------------------------------------------------------------------------- */
+
+const AUDIT_META = {
+  'tenant:insert': ['Garage créé', 'building', 'gold'],
+  'tenant:update': ['Garage modifié', 'building', 'gold'],
+  'tenant:delete': ['Garage supprimé', 'building', 'red'],
+  'depositor:insert': ['Dépositaire créé', 'userPlus', 'blue'],
+  'depositor:update': ['Dépositaire modifié', 'user', 'blue'],
+  'depositor:delete': ['Dépositaire supprimé', 'trash', 'red'],
+  'vehicle:insert': ['Véhicule ajouté', 'car', 'blue'],
+  'vehicle:update': ['Véhicule modifié', 'car', 'blue'],
+  'vehicle:delete': ['Véhicule supprimé', 'trash', 'red'],
+  'deposit:insert': ['Dépôt enregistré', 'arrowDown', 'green'],
+  'withdrawal:insert': ['Sortie enregistrée', 'arrowUpRight', 'red'],
+  'session:login': ['Connexion dépositaire', 'key', 'blue'],
+  'session:logout': ['Déconnexion dépositaire', 'logout', 'gold']
+};
+
+const AUDIT_ACTORS = { owner: 'Patron', admin: 'Superadmin', depositor: 'Dépositaire', system: 'Système' };
+
+function auditRowHtml(entry) {
+  const [label, ico, tone] = AUDIT_META[`${entry.entity}:${entry.action}`] || ['Activité', 'info', 'gold'];
+  const actor = AUDIT_ACTORS[entry.actor] || 'Système';
+  const summary = entry.summary ? esc(entry.summary) : '';
+  return `
+    <div class="audit-row">
+      <span class="audit-ico ${tone}">${icon(ico, 15)}</span>
+      <div class="audit-main">
+        <div class="audit-title">${label}</div>
+        <div class="audit-sub">${summary ? `${summary} · ` : ''}${esc(fmtDateTime(entry.created_at))}</div>
+      </div>
+      <span class="audit-tag">${actor}</span>
+    </div>`;
+}
+
+async function loadAudit() {
+  if (!rootEl) return;
+  const box = rootEl.querySelector('#audit-list');
+  if (!box) return;
+
+  try {
+    const { data, error } = await db().rpc('tenant_audit_log', {
+      p_tenant: S.tenant.id,
+      p_limit: 30
+    });
+    if (error) throw error;
+    const rows = Array.isArray(data) ? data : [];
+    box.innerHTML = rows.length
+      ? rows.map(auditRowHtml).join('')
+      : '<div class="hint">Aucune activité enregistrée pour le moment.</div>';
+  } catch {
+    box.innerHTML = '<div class="hint">Journal indisponible. Exécutez les scripts <code>supabase/upgrade-security</code> dans Supabase.</div>';
+  }
 }
 
 /* --------------------------------------------------------------------------
@@ -1215,14 +1289,6 @@ async function onAppClick(event) {
       case 'depositor-share': {
         const dep = findDepositor(id);
         if (dep) openShareModal(dep);
-        break;
-      }
-      case 'depositor-copy-code': {
-        const dep = findDepositor(id);
-        if (dep) {
-          const ok = await copyText(dep.access_code);
-          toast(ok ? 'Code copié.' : 'Copie impossible.', ok ? 'ok' : 'err');
-        }
         break;
       }
       case 'depositor-copy-link': {
@@ -1259,6 +1325,9 @@ async function onAppClick(event) {
         break;
       case 'install':
         await installApp();
+        break;
+      case 'audit-refresh':
+        await loadAudit();
         break;
       default:
         break;
@@ -1653,13 +1722,16 @@ function openDepositorModal(dep = null) {
           <label for="nd-code">Code d’accès (4 à 6 chiffres)</label>
           <div class="row">
             <input class="input" id="nd-code" name="code" inputmode="numeric" pattern="[0-9]{4,6}"
-                   maxlength="6" required value="${editing ? esc(dep.access_code) : suggestedCode}"
+                   maxlength="6" ${editing ? '' : 'required'} value="${editing ? '' : suggestedCode}"
+                   placeholder="${editing ? 'Laisser vide = conserver' : ''}"
                    style="letter-spacing:.25em;font-weight:700;font-family:ui-monospace,Consolas,monospace" />
             <button class="icon-btn" type="button" id="nd-roll" title="Proposer un autre code" aria-label="Proposer un autre code">
               ${icon('refresh', 17)}
             </button>
           </div>
-          <span class="hint">Le dépositaire saisit ce code après avoir ouvert son lien.</span>
+          <span class="hint">${editing
+            ? 'Laissez vide pour conserver le code actuel. Un nouveau code déconnecte les appareils du dépositaire.'
+            : 'Le dépositaire saisit ce code après avoir ouvert son lien. Il ne sera plus réaffichable ensuite.'}</span>
         </div>
 
         <div class="error-text hidden" id="nd-error"></div>
@@ -1696,7 +1768,12 @@ function openDepositorModal(dep = null) {
       errorBox.classList.remove('hidden');
       return;
     }
-    if (!/^[0-9]{4,6}$/.test(code)) {
+    if (!editing && !code) {
+      errorBox.textContent = 'Choisissez un code de 4 à 6 chiffres.';
+      errorBox.classList.remove('hidden');
+      return;
+    }
+    if (code && !/^[0-9]{4,6}$/.test(code)) {
       errorBox.textContent = 'Le code doit contenir 4 à 6 chiffres.';
       errorBox.classList.remove('hidden');
       return;
@@ -1712,7 +1789,7 @@ function openDepositorModal(dep = null) {
           p_depositor: dep.id,
           p_name: name,
           p_phone: phone || null,
-          p_code: code,
+          p_code: code || null,
           p_active: dep.active,
           p_vehicle: vehicleId
         });
@@ -1750,22 +1827,24 @@ function openDepositorModal(dep = null) {
 
 function openShareModal(dep) {
   const url = joinUrl(dep.token);
+  const code = /^[0-9]{4,6}$/.test(String(dep.access_code || '')) ? String(dep.access_code) : '';
+  const message = `Bonjour ${dep.name}, voici votre espace Kongo Nova Trans.${code ? ` Code d’accès : ${code}.` : ''}`;
 
   openModal({
     title: 'Lien du dépositaire',
     subtitle: dep.name,
     body: `
       <div class="share-box">
-        <div class="share-code">
+        ${code ? `<div class="share-code">
           <span class="label">Code d’accès</span>
-          <span class="big-code">${esc(dep.access_code)}</span>
-        </div>
+          <span class="big-code">${esc(code)}</span>
+        </div>` : ''}
         <div>
           <div class="label" style="margin-bottom:6px">Lien personnel</div>
           <div class="share-link" id="share-url">${esc(url)}</div>
         </div>
         <div class="copy-row">
-          <button class="btn btn-ghost btn-sm" data-copy="code">${icon('key', 15)} Copier le code</button>
+          ${code ? `<button class="btn btn-ghost btn-sm" data-copy="code">${icon('key', 15)} Copier le code</button>` : ''}
           <button class="btn btn-ghost btn-sm" data-copy="link">${icon('copy', 15)} Copier le lien</button>
         </div>
       </div>
@@ -1773,20 +1852,24 @@ function openShareModal(dep) {
         ${icon('share', 16)} Envoyer sur WhatsApp
       </button>
       <p class="hint">
-        Le dépositaire ouvre ce lien, saisit le code, puis enregistre ses dépôts.
-        Vous les voyez arriver ici en direct.
+        ${code
+          ? 'Le dépositaire ouvre ce lien, saisit le code, puis enregistre ses dépôts. Vous les voyez arriver ici en direct.'
+          : 'Le code a été communiqué à la création et n’est plus affichable. Utilisez « Nouveau code » sur sa carte pour en générer un autre.'}
       </p>`,
     onMount: (el) => {
-      el.querySelector('[data-copy="code"]').addEventListener('click', async () => {
-        const ok = await copyText(dep.access_code);
-        toast(ok ? 'Code copié.' : 'Copie impossible.', ok ? 'ok' : 'err');
-      });
+      const codeBtn = el.querySelector('[data-copy="code"]');
+      if (codeBtn) {
+        codeBtn.addEventListener('click', async () => {
+          const ok = await copyText(code);
+          toast(ok ? 'Code copié.' : 'Copie impossible.', ok ? 'ok' : 'err');
+        });
+      }
       el.querySelector('[data-copy="link"]').addEventListener('click', async () => {
         const ok = await copyText(url);
         toast(ok ? 'Lien copié.' : 'Copie impossible.', ok ? 'ok' : 'err');
       });
       el.querySelector('[data-share]').addEventListener('click', () => {
-        shareLink(url, `Bonjour ${dep.name}, voici votre espace Kongo Nova Trans. Code d’accès : ${dep.access_code}.`);
+        shareLink(url, message);
       });
     }
   });
@@ -1932,7 +2015,7 @@ async function toggleDepositor(dep) {
     p_depositor: dep.id,
     p_name: dep.name,
     p_phone: dep.phone || null,
-    p_code: dep.access_code,
+    p_code: null,
     p_active: !dep.active,
     p_vehicle: dep.vehicle_id || null
   });

@@ -9,6 +9,9 @@
 --  Le script est ré-exécutable sans danger (il ne supprime aucune donnée).
 -- ============================================================================
 
+-- Hachage des codes d'accès (extension fournie par Supabase).
+create extension if not exists pgcrypto with schema extensions;
+
 -- ---------------------------------------------------------------------------
 -- 1. TABLES
 -- ---------------------------------------------------------------------------
@@ -78,7 +81,20 @@ create table if not exists public.depositor_sessions (
   token        uuid primary key default gen_random_uuid(),
   depositor_id uuid not null references public.depositors (id) on delete cascade,
   created_at   timestamptz not null default now(),
-  expires_at   timestamptz not null default now() + interval '30 days'
+  expires_at   timestamptz not null default now() + interval '7 days'
+);
+
+-- Journal d'audit : qui a fait quoi, dans quel garage (jamais de code ni de jeton).
+create table if not exists public.audit_log (
+  id         bigint generated always as identity primary key,
+  tenant_id  uuid references public.tenants (id) on delete set null,
+  actor      text not null default 'system',
+  actor_id   uuid,
+  action     text not null,
+  entity     text not null,
+  entity_id  uuid,
+  summary    text,
+  created_at timestamptz not null default now()
 );
 
 -- ---------------------------------------------------------------------------
@@ -97,6 +113,7 @@ create index if not exists deposits_tenant_currency_idx  on public.deposits (ten
 create index if not exists withdrawals_tenant_created_idx  on public.withdrawals (tenant_id, created_at desc);
 create index if not exists withdrawals_depositor_idx       on public.withdrawals (depositor_id);
 create index if not exists withdrawals_tenant_currency_idx on public.withdrawals (tenant_id, currency);
+create index if not exists audit_log_tenant_created_idx     on public.audit_log (tenant_id, created_at desc);
 
 -- ---------------------------------------------------------------------------
 -- 3. FONCTIONS UTILITAIRES
@@ -154,6 +171,7 @@ alter table public.depositors         enable row level security;
 alter table public.deposits           enable row level security;
 alter table public.withdrawals        enable row level security;
 alter table public.depositor_sessions enable row level security;
+alter table public.audit_log          enable row level security;
 
 -- Tenants : seul le propriétaire.
 drop policy if exists tenants_select on public.tenants;
@@ -206,6 +224,7 @@ create policy withdrawals_all on public.withdrawals
 -- ---------------------------------------------------------------------------
 
 revoke all on public.depositor_sessions from anon, authenticated;
+revoke all on public.audit_log from anon, authenticated;
 revoke insert, update, delete on public.depositors from anon, authenticated;
 grant select on public.depositors to authenticated;
 
@@ -221,17 +240,19 @@ grant  execute on function public.owns_tenant(uuid) to authenticated;
 -- 6. RPC — ESPACE DÉPOSITAIRE (accessibles sans compte)
 -- ---------------------------------------------------------------------------
 
--- Connexion avec le lien (token) + code d'accès.
+-- Connexion avec le lien (token) + code d'accès (code haché).
 create or replace function public.depositor_login(p_token uuid, p_code text)
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   d public.depositors;
   v_session uuid;
   t public.tenants;
+  v_code text;
+  v_ok boolean;
 begin
   select * into d from public.depositors where token = p_token;
 
@@ -247,7 +268,14 @@ begin
     raise exception 'Trop de tentatives. Réessayez dans quelques minutes.' using errcode = 'P0001';
   end if;
 
-  if d.access_code is distinct from btrim(coalesce(p_code, '')) then
+  v_code := btrim(coalesce(p_code, ''));
+  if d.access_code ~ '^\$2[aby]\$' then
+    v_ok := coalesce(d.access_code = crypt(v_code, d.access_code), false);
+  else
+    v_ok := d.access_code = v_code;
+  end if;
+
+  if not v_ok then
     if d.failed_attempts + 1 >= 8 then
       update public.depositors
          set failed_attempts = 0,
@@ -520,6 +548,21 @@ as $$
   delete from public.depositor_sessions where token = p_session;
 $$;
 
+-- Ferme toutes les sessions du dépositaire (tous ses appareils).
+create or replace function public.depositor_logout_all(p_session uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  d public.depositors;
+begin
+  d := public.depositor_from_session(p_session);
+  delete from public.depositor_sessions where depositor_id = d.id;
+end;
+$$;
+
 -- ---------------------------------------------------------------------------
 -- 7. RPC — ESPACE PROPRIÉTAIRE
 -- ---------------------------------------------------------------------------
@@ -535,7 +578,7 @@ create or replace function public.create_depositor(
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_code text;
@@ -579,7 +622,7 @@ begin
     p_tenant,
     btrim(p_name),
     nullif(btrim(coalesce(p_phone, '')), ''),
-    v_code,
+    crypt(v_code, gen_salt('bf')),
     p_vehicle
   )
   returning * into v_row;
@@ -589,7 +632,7 @@ begin
     'name', v_row.name,
     'phone', v_row.phone,
     'token', v_row.token,
-    'access_code', v_row.access_code,
+    'access_code', v_code,
     'active', v_row.active,
     'vehicle_id', v_row.vehicle_id,
     'created_at', v_row.created_at
@@ -609,12 +652,11 @@ create or replace function public.update_depositor(
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   d public.depositors;
-  v_code text;
-  v_old_code text;
+  v_new text;
 begin
   select * into d from public.depositors where id = p_depositor;
   if d.id is null or not public.owns_tenant(d.tenant_id) then
@@ -641,20 +683,22 @@ begin
     end if;
   end if;
 
-  v_code := nullif(btrim(coalesce(p_code, '')), '');
-  if v_code is null then
-    v_code := d.access_code;
-  end if;
-  if v_code !~ '^[0-9]{4,6}$' then
-    raise exception 'Le code doit contenir 4 à 6 chiffres.' using errcode = 'P0001';
+  v_new := nullif(btrim(coalesce(p_code, '')), '');
+
+  -- Un ancien client peut renvoyer le code haché : on l'ignore (on garde l'existant).
+  if v_new is not null and v_new ~ '^\$2[aby]\$' then
+    v_new := null;
   end if;
 
-  v_old_code := d.access_code;
+  if v_new is not null and v_new !~ '^[0-9]{4,6}$' then
+    raise exception 'Le code doit contenir 4 à 6 chiffres.' using errcode = 'P0001';
+  end if;
 
   update public.depositors
      set name        = btrim(p_name),
          phone       = nullif(btrim(coalesce(p_phone, '')), ''),
-         access_code = v_code,
+         access_code = case when v_new is null then access_code
+                            else crypt(v_new, gen_salt('bf')) end,
          active      = coalesce(p_active, active),
          vehicle_id  = p_vehicle,
          failed_attempts = 0,
@@ -662,8 +706,8 @@ begin
    where id = d.id
    returning * into d;
 
-  -- Si le code change ou si le compte est désactivé, on coupe les sessions.
-  if v_code is distinct from v_old_code or d.active = false then
+  -- Nouveau code ou compte désactivé : on coupe toutes les sessions.
+  if v_new is not null or d.active = false then
     delete from public.depositor_sessions where depositor_id = d.id;
   end if;
 
@@ -672,7 +716,7 @@ begin
     'name', d.name,
     'phone', d.phone,
     'token', d.token,
-    'access_code', d.access_code,
+    'access_code', v_new,
     'active', d.active,
     'vehicle_id', d.vehicle_id,
     'created_at', d.created_at
@@ -789,6 +833,7 @@ grant execute on function public.depositor_home(uuid)                         to
 grant execute on function public.depositor_add_deposit(uuid, numeric, text, uuid, text) to anon, authenticated;
 grant execute on function public.depositor_add_withdrawal(uuid, numeric, text, text, uuid) to anon, authenticated;
 grant execute on function public.depositor_logout(uuid)                       to anon, authenticated;
+grant execute on function public.depositor_logout_all(uuid)                   to anon, authenticated;
 
 grant execute on function public.create_depositor(uuid, text, text, text, uuid)     to authenticated;
 grant execute on function public.update_depositor(uuid, text, text, text, boolean, uuid) to authenticated;
@@ -992,6 +1037,170 @@ grant execute on function public.platform_is_admin(), public.platform_overview()
 --   insert into public.platform_admins (user_id, email)
 --   select id, email from auth.users where email = 'votre@email.com'
 --   on conflict (user_id) do nothing;
+
+-- ============================================================================
+-- 11. JOURNAL D'AUDIT (automatique, jamais de code ni de jeton)
+-- ============================================================================
+
+create or replace function public.audit_row_change()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_tenant    uuid;
+  v_entity    text;
+  v_action    text := lower(tg_op);
+  v_entity_id uuid;
+  v_summary   text;
+  v_actor     text := 'system';
+begin
+  v_entity := tg_table_name;
+
+  if auth.uid() is not null then
+    v_actor := 'owner';
+    begin
+      if exists (select 1 from public.platform_admins where user_id = auth.uid()) then
+        v_actor := 'admin';
+      end if;
+    exception when others then
+      null;
+    end;
+  end if;
+
+  if tg_table_name = 'depositor_sessions' then
+    v_entity := 'session';
+    if tg_op = 'DELETE' then
+      v_entity_id := old.depositor_id;
+    else
+      v_entity_id := new.depositor_id;
+    end if;
+    v_actor  := 'depositor';
+    v_action := case when tg_op = 'INSERT' then 'login' else 'logout' end;
+    select tenant_id into v_tenant from public.depositors where id = v_entity_id;
+  elsif tg_table_name = 'tenants' then
+    v_entity := 'tenant';
+    if tg_op = 'DELETE' then
+      -- Garage supprimé : plus de référence possible (la ligne n'existe plus).
+      v_tenant    := null;
+      v_entity_id := old.id;
+      v_summary   := old.name;
+    else
+      v_tenant    := new.id;
+      v_entity_id := new.id;
+      v_summary   := new.name;
+    end if;
+  else
+    if tg_op = 'DELETE' then
+      v_tenant    := old.tenant_id;
+      v_entity_id := old.id;
+    else
+      v_tenant    := new.tenant_id;
+      v_entity_id := new.id;
+    end if;
+
+    if v_tenant is null then
+      return null;
+    end if;
+
+    if tg_table_name = 'depositors' then
+      v_summary := case when tg_op = 'DELETE' then old.name else new.name end;
+      if tg_op = 'UPDATE' and new.active is distinct from old.active then
+        v_summary := v_summary || case when new.active then ' (réactivé)' else ' (désactivé)' end;
+      end if;
+    elsif tg_table_name = 'vehicles' then
+      v_summary := case when tg_op = 'DELETE' then old.plate else new.plate end;
+    elsif tg_table_name = 'deposits' then
+      v_summary := new.amount::text || ' ' || new.currency
+                   || coalesce(' · ' || nullif(btrim(new.note), ''), '');
+      if v_actor = 'system' and new.depositor_id is not null then
+        v_actor := 'depositor';
+      end if;
+    elsif tg_table_name = 'withdrawals' then
+      v_summary := new.amount::text || ' ' || new.currency
+                   || coalesce(' · ' || nullif(btrim(new.description), ''), '');
+      if v_actor = 'system' and new.depositor_id is not null then
+        v_actor := 'depositor';
+      end if;
+    end if;
+  end if;
+
+  insert into public.audit_log (tenant_id, actor, actor_id, action, entity, entity_id, summary)
+  values (v_tenant, v_actor, auth.uid(), v_action, v_entity, v_entity_id, v_summary);
+
+  return null;
+exception when others then
+  -- Le journal ne doit jamais bloquer une écriture métier.
+  return null;
+end;
+$$;
+
+create or replace trigger tenants_audit
+  after insert or update or delete on public.tenants
+  for each row execute function public.audit_row_change();
+
+create or replace trigger depositors_audit
+  after insert or update or delete on public.depositors
+  for each row execute function public.audit_row_change();
+
+create or replace trigger vehicles_audit
+  after insert or update or delete on public.vehicles
+  for each row execute function public.audit_row_change();
+
+create or replace trigger deposits_audit
+  after insert on public.deposits
+  for each row execute function public.audit_row_change();
+
+create or replace trigger withdrawals_audit
+  after insert on public.withdrawals
+  for each row execute function public.audit_row_change();
+
+create or replace trigger depositor_sessions_audit
+  after insert or delete on public.depositor_sessions
+  for each row execute function public.audit_row_change();
+
+-- Lecture du journal par le propriétaire du garage.
+create or replace function public.tenant_audit_log(p_tenant uuid, p_limit integer default 50)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v jsonb;
+  v_limit integer;
+begin
+  if not public.owns_tenant(p_tenant) then
+    raise exception 'Accès refusé.' using errcode = 'P0001';
+  end if;
+
+  v_limit := greatest(1, least(coalesce(p_limit, 50), 200));
+
+  select coalesce(jsonb_agg(x order by created_at desc), '[]'::jsonb) into v
+  from (
+    select jsonb_build_object(
+             'id', a.id,
+             'actor', a.actor,
+             'action', a.action,
+             'entity', a.entity,
+             'entity_id', a.entity_id,
+             'summary', a.summary,
+             'created_at', a.created_at
+           ) as x,
+           a.created_at
+    from public.audit_log a
+    where a.tenant_id = p_tenant
+    order by a.created_at desc
+    limit v_limit
+  ) q;
+
+  return v;
+end;
+$$;
+
+grant execute on function public.tenant_audit_log(uuid, integer) to authenticated;
 
 -- ============================================================================
 --  Terminé. Pensez à créer votre compte dans l'app, puis votre garage.

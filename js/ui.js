@@ -231,6 +231,8 @@ export function openModal({ title = '', subtitle = '', body = '', footer = '', w
     </div>`;
 
   const previouslyFocused = document.activeElement;
+  const bodyOverflow = document.body.style.overflow;
+  document.body.style.overflow = 'hidden';
   let closed = false;
 
   const state = {
@@ -242,6 +244,7 @@ export function openModal({ title = '', subtitle = '', body = '', footer = '', w
       overlay.style.transition = 'opacity .15s ease';
       setTimeout(() => overlay.remove(), 150);
       document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = bodyOverflow;
       openState = null;
       if (previouslyFocused && previouslyFocused.focus) {
         try { previouslyFocused.focus(); } catch { /* noop */ }
@@ -264,7 +267,9 @@ export function openModal({ title = '', subtitle = '', body = '', footer = '', w
   openState = state;
 
   const autofocus = overlay.querySelector('[autofocus]') || overlay.querySelector('input, select, textarea');
-  if (autofocus) setTimeout(() => autofocus.focus(), 60);
+  if (autofocus) setTimeout(() => {
+    try { autofocus.focus({ preventScroll: true }); } catch { autofocus.focus(); }
+  }, 60);
 
   if (onMount) onMount(overlay, state.close);
   return state;

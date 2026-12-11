@@ -70,6 +70,7 @@ body {
   font-size: 15px;
   line-height: 1.5;
   overscroll-behavior-y: none;
+  overflow-x: hidden;
 }
 
 ::selection {
@@ -359,10 +360,11 @@ button, input, select, textarea {
 .amount-input input {
   flex: 1;
   min-width: 0;
+  width: 100%;
   border: 0;
   outline: none;
   background: transparent;
-  font-size: 32px;
+  font-size: clamp(24px, 7vw, 32px);
   font-weight: 750;
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
@@ -1167,6 +1169,41 @@ button, input, select, textarea {
 .settings-row .sr-sub { font-size: 12px; color: var(--muted); margin-top: 1px; }
 .danger-zone { border-color: #f3d6d7; background: linear-gradient(180deg, #fff, #fffafa); }
 
+/* Journal d'activité (audit) */
+.audit-list { display: grid; gap: 8px; max-height: 440px; overflow-y: auto; }
+.audit-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+}
+.audit-ico { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; flex: 0 0 auto; }
+.audit-ico.green { background: var(--green-soft); color: #0f8a5f; }
+.audit-ico.blue { background: var(--blue-soft); color: #2b53d6; }
+.audit-ico.gold { background: var(--gold-soft); color: var(--gold-ink); }
+.audit-ico.red { background: var(--red-soft); color: #b3323a; }
+.audit-main { min-width: 0; flex: 1; }
+.audit-title { font-size: 13px; font-weight: 640; }
+.audit-sub {
+  font-size: 11.5px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.audit-tag {
+  flex: 0 0 auto;
+  font-size: 10.5px;
+  font-weight: 650;
+  color: var(--muted);
+  background: var(--bg-soft);
+  border-radius: var(--r-full);
+  padding: 3px 8px;
+}
+
 /* --------------------------------------------------------------------------
    Modal + toasts
    -------------------------------------------------------------------------- */
@@ -1176,18 +1213,20 @@ button, input, select, textarea {
   inset: 0;
   z-index: 90;
   display: flex;
-  align-items: center;
-  justify-content: center;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
   padding: 20px;
+  padding-bottom: calc(20px + env(safe-area-inset-bottom));
   background: rgba(8, 13, 22, 0.55);
   backdrop-filter: blur(5px);
   -webkit-backdrop-filter: blur(5px);
   animation: fadeIn 0.18s var(--ease) both;
 }
 .modal {
+  position: relative;
   width: min(480px, 100%);
-  max-height: calc(100dvh - 40px);
-  overflow: auto;
+  margin: auto;
   background: var(--surface);
   border-radius: var(--r-xl);
   box-shadow: var(--shadow-lg);
@@ -1455,7 +1494,6 @@ button, input, select, textarea {
   .stat-grid { grid-template-columns: 1fr 1fr; }
   .hero-amount { font-size: 34px; }
   .settings-card { padding: 17px; }
-  .modal { border-radius: 20px; }
   .filters { padding: 9px; }
   .filters .input, .filters .select { height: 38px; }
   .filter-search { flex-basis: 100%; }
@@ -1467,13 +1505,21 @@ button, input, select, textarea {
   .depo-card { padding: 18px; }
   .depo-hero { padding: 20px; }
   .toast-root { bottom: calc(84px + env(safe-area-inset-bottom)); }
-  .overlay { padding: 12px; align-items: flex-end; }
-  .modal { width: 100%; max-height: calc(100dvh - 24px); border-radius: 20px; }
+  /* Modale ancrée en haut : le clavier ne fait plus sauter la carte. */
+  .overlay { padding: 10px; align-items: flex-start; }
+  .modal { width: 100%; margin: 0 auto; border-radius: 18px; }
+  .modal-head { padding: 18px 16px 0; }
+  .modal-body { padding: 16px 16px 4px; }
+  .modal-foot { padding: 14px 16px 16px; flex-wrap: wrap; }
 }
 
 @media (max-width: 390px) {
   .stat-grid { grid-template-columns: 1fr; }
   .person-totals { grid-template-columns: 1fr; }
+  .depo-top { gap: 8px; }
+  .depo-user { gap: 6px; }
+  .depo-user .du-sub { display: none; }
+  .depo-user .du-name { font-size: 11.5px; }
 }
 
 /* Accessibilité / mouvements réduits */

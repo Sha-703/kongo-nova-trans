@@ -3,7 +3,7 @@
 import { db } from './db.js';
 import {
   icon, brandMark, esc, money, moneyHtml, fmtNumber, fmtDateTime, timeAgo,
-  toast, parseAmount, mapSupabaseError
+  toast, confirmDialog, parseAmount, mapSupabaseError
 } from './ui.js';
 
 const CURRENCIES = ['USD', 'FC'];
@@ -254,6 +254,9 @@ function renderHome(app, token, session, home, options = {}) {
             <div class="du-name">${esc(depositor.name || '')}</div>
             <div class="du-sub">Dépositaire</div>
           </div>
+          <button class="icon-btn" id="dep-logout-all" title="Déconnecter tous les appareils" aria-label="Déconnecter tous les appareils">
+            ${icon('shield', 17)}
+          </button>
           <button class="icon-btn" id="dep-logout" title="Se déconnecter" aria-label="Se déconnecter">
             ${icon('logout', 17)}
           </button>
@@ -321,6 +324,22 @@ function renderHome(app, token, session, home, options = {}) {
     } catch { /* noop */ }
     localStorage.removeItem(sessionKey(token));
     renderCode(app, token, 'Vous êtes déconnecté.');
+  });
+
+  app.querySelector('#dep-logout-all').addEventListener('click', async () => {
+    const ok = await confirmDialog({
+      title: 'Déconnecter tous les appareils ?',
+      message: 'Toutes les sessions ouvertes avec votre lien seront fermées, y compris celle-ci. Vous devrez saisir votre code à nouveau.',
+      confirmLabel: 'Tout déconnecter',
+      danger: true
+    });
+    if (!ok) return;
+
+    try {
+      await db().rpc('depositor_logout_all', { p_session: session });
+    } catch { /* noop */ }
+    localStorage.removeItem(sessionKey(token));
+    renderCode(app, token, 'Tous les appareils ont été déconnectés.');
   });
 
   if (success) {
