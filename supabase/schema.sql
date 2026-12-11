@@ -43,6 +43,7 @@ create table if not exists public.depositors (
   token           uuid not null unique default gen_random_uuid(),
   access_code     text not null,
   active          boolean not null default true,
+  vehicle_id      uuid references public.vehicles (id) on delete set null,
   failed_attempts integer not null default 0,
   locked_until    timestamptz,
   created_at      timestamptz not null default now()
@@ -87,6 +88,8 @@ create table if not exists public.depositor_sessions (
 create index if not exists tenants_owner_idx            on public.tenants (owner_id);
 create index if not exists vehicles_tenant_idx           on public.vehicles (tenant_id);
 create index if not exists depositors_tenant_idx         on public.depositors (tenant_id);
+create unique index if not exists depositors_vehicle_unique
+  on public.depositors (tenant_id, vehicle_id) where vehicle_id is not null;
 create index if not exists depositor_sessions_dep_idx    on public.depositor_sessions (depositor_id);
 create index if not exists deposits_tenant_created_idx   on public.deposits (tenant_id, created_at desc);
 create index if not exists deposits_depositor_idx        on public.deposits (depositor_id);
@@ -286,6 +289,7 @@ as $$
 declare
   d public.depositors;
   t public.tenants;
+  v_vehicle jsonb;
   v_vehicles jsonb;
   v_recent jsonb;
   v_recent_out jsonb;
@@ -298,6 +302,11 @@ declare
 begin
   d := public.depositor_from_session(p_session);
   select * into t from public.tenants where id = d.tenant_id;
+
+  select jsonb_build_object('id', veh.id, 'plate', veh.plate, 'model', veh.model)
+    into v_vehicle
+  from public.vehicles veh
+  where veh.id = d.vehicle_id;
 
   select coalesce(jsonb_agg(x order by x->>'plate'), '[]'::jsonb) into v_vehicles
   from (
@@ -361,6 +370,7 @@ begin
   return jsonb_build_object(
     'depositor', jsonb_build_object('id', d.id, 'name', d.name),
     'tenant', jsonb_build_object('name', t.name, 'default_currency', t.default_currency),
+    'vehicle', v_vehicle,
     'vehicles', v_vehicles,
     'totals', jsonb_build_object('USD', v_total_usd, 'FC', v_total_fc),
     'count', v_count,
@@ -388,6 +398,7 @@ as $$
 declare
   d public.depositors;
   v_amount numeric;
+  v_vehicle uuid;
   v_row public.deposits;
 begin
   d := public.depositor_from_session(p_session);
@@ -401,9 +412,11 @@ begin
     raise exception 'Devise invalide.' using errcode = 'P0001';
   end if;
 
-  if p_vehicle is not null and not exists (
+  v_vehicle := coalesce(d.vehicle_id, p_vehicle);
+
+  if v_vehicle is not null and not exists (
     select 1 from public.vehicles
-    where id = p_vehicle and tenant_id = d.tenant_id
+    where id = v_vehicle and tenant_id = d.tenant_id
   ) then
     raise exception 'Véhicule inconnu.' using errcode = 'P0001';
   end if;
@@ -412,7 +425,7 @@ begin
   values (
     d.tenant_id,
     d.id,
-    p_vehicle,
+    v_vehicle,
     v_amount,
     p_currency,
     nullif(btrim(coalesce(p_note, '')), '')
@@ -424,6 +437,7 @@ begin
     'amount', v_row.amount,
     'currency', v_row.currency,
     'note', v_row.note,
+    'vehicle_id', v_row.vehicle_id,
     'created_at', v_row.created_at
   );
 end;
@@ -446,6 +460,7 @@ declare
   d public.depositors;
   v_amount numeric;
   v_description text;
+  v_vehicle uuid;
   v_row public.withdrawals;
 begin
   d := public.depositor_from_session(p_session);
@@ -464,9 +479,11 @@ begin
     raise exception 'La description de la sortie est obligatoire.' using errcode = 'P0001';
   end if;
 
-  if p_vehicle is not null and not exists (
+  v_vehicle := coalesce(d.vehicle_id, p_vehicle);
+
+  if v_vehicle is not null and not exists (
     select 1 from public.vehicles
-    where id = p_vehicle and tenant_id = d.tenant_id
+    where id = v_vehicle and tenant_id = d.tenant_id
   ) then
     raise exception 'Véhicule inconnu.' using errcode = 'P0001';
   end if;
@@ -475,7 +492,7 @@ begin
   values (
     d.tenant_id,
     d.id,
-    p_vehicle,
+    v_vehicle,
     v_amount,
     p_currency,
     v_description
@@ -509,10 +526,11 @@ $$;
 
 -- Crée un dépositaire et renvoie son lien (token) + son code.
 create or replace function public.create_depositor(
-  p_tenant uuid,
-  p_name   text,
-  p_phone  text default null,
-  p_code   text default null
+  p_tenant  uuid,
+  p_name    text,
+  p_phone   text default null,
+  p_code    text default null,
+  p_vehicle uuid default null
 )
 returns jsonb
 language plpgsql
@@ -531,6 +549,22 @@ begin
     raise exception 'Le nom du dépositaire est obligatoire.' using errcode = 'P0001';
   end if;
 
+  if p_vehicle is not null then
+    if not exists (
+      select 1 from public.vehicles
+      where id = p_vehicle and tenant_id = p_tenant
+    ) then
+      raise exception 'Véhicule inconnu pour ce garage.' using errcode = 'P0001';
+    end if;
+
+    if exists (
+      select 1 from public.depositors
+      where tenant_id = p_tenant and vehicle_id = p_vehicle
+    ) then
+      raise exception 'Ce véhicule est déjà attribué à un autre dépositaire.' using errcode = 'P0001';
+    end if;
+  end if;
+
   v_code := nullif(btrim(coalesce(p_code, '')), '');
   if v_code is null then
     v_code := lpad((floor(random() * 100000))::int::text, 5, '0');
@@ -540,12 +574,13 @@ begin
     raise exception 'Le code doit contenir 4 à 6 chiffres.' using errcode = 'P0001';
   end if;
 
-  insert into public.depositors (tenant_id, name, phone, access_code)
+  insert into public.depositors (tenant_id, name, phone, access_code, vehicle_id)
   values (
     p_tenant,
     btrim(p_name),
     nullif(btrim(coalesce(p_phone, '')), ''),
-    v_code
+    v_code,
+    p_vehicle
   )
   returning * into v_row;
 
@@ -556,6 +591,7 @@ begin
     'token', v_row.token,
     'access_code', v_row.access_code,
     'active', v_row.active,
+    'vehicle_id', v_row.vehicle_id,
     'created_at', v_row.created_at
   );
 end;
@@ -567,7 +603,8 @@ create or replace function public.update_depositor(
   p_name      text,
   p_phone     text,
   p_code      text,
-  p_active    boolean
+  p_active    boolean,
+  p_vehicle   uuid default null
 )
 returns jsonb
 language plpgsql
@@ -588,6 +625,22 @@ begin
     raise exception 'Le nom du dépositaire est obligatoire.' using errcode = 'P0001';
   end if;
 
+  if p_vehicle is not null then
+    if not exists (
+      select 1 from public.vehicles
+      where id = p_vehicle and tenant_id = d.tenant_id
+    ) then
+      raise exception 'Véhicule inconnu pour ce garage.' using errcode = 'P0001';
+    end if;
+
+    if exists (
+      select 1 from public.depositors
+      where id <> d.id and tenant_id = d.tenant_id and vehicle_id = p_vehicle
+    ) then
+      raise exception 'Ce véhicule est déjà attribué à un autre dépositaire.' using errcode = 'P0001';
+    end if;
+  end if;
+
   v_code := nullif(btrim(coalesce(p_code, '')), '');
   if v_code is null then
     v_code := d.access_code;
@@ -603,6 +656,7 @@ begin
          phone       = nullif(btrim(coalesce(p_phone, '')), ''),
          access_code = v_code,
          active      = coalesce(p_active, active),
+         vehicle_id  = p_vehicle,
          failed_attempts = 0,
          locked_until = null
    where id = d.id
@@ -620,6 +674,7 @@ begin
     'token', d.token,
     'access_code', d.access_code,
     'active', d.active,
+    'vehicle_id', d.vehicle_id,
     'created_at', d.created_at
   );
 end;
@@ -735,8 +790,8 @@ grant execute on function public.depositor_add_deposit(uuid, numeric, text, uuid
 grant execute on function public.depositor_add_withdrawal(uuid, numeric, text, text, uuid) to anon, authenticated;
 grant execute on function public.depositor_logout(uuid)                       to anon, authenticated;
 
-grant execute on function public.create_depositor(uuid, text, text, text)     to authenticated;
-grant execute on function public.update_depositor(uuid, text, text, text, boolean) to authenticated;
+grant execute on function public.create_depositor(uuid, text, text, text, uuid)     to authenticated;
+grant execute on function public.update_depositor(uuid, text, text, text, boolean, uuid) to authenticated;
 grant execute on function public.delete_depositor(uuid)                       to authenticated;
 grant execute on function public.tenant_stats(uuid)                           to authenticated;
 
@@ -885,15 +940,21 @@ begin
     ),
     'depositors', coalesce((
       select jsonb_agg(jsonb_build_object(
-        'id', d.id, 'name', d.name, 'phone', d.phone, 'active', d.active, 'created_at', d.created_at
+        'id', d.id, 'name', d.name, 'phone', d.phone, 'active', d.active,
+        'vehicle_id', d.vehicle_id, 'vehicle_plate', dv.plate, 'created_at', d.created_at
       ) order by d.name)
-      from public.depositors d where d.tenant_id = t.id
+      from public.depositors d
+      left join public.vehicles dv on dv.id = d.vehicle_id
+      where d.tenant_id = t.id
     ), '[]'::jsonb),
     'vehicles', coalesce((
       select jsonb_agg(jsonb_build_object(
-        'id', v.id, 'plate', v.plate, 'model', v.model, 'status', v.status, 'daily_rate', v.daily_rate
+        'id', v.id, 'plate', v.plate, 'model', v.model, 'status', v.status, 'daily_rate', v.daily_rate,
+        'depositor_id', dd.id, 'depositor_name', dd.name
       ) order by v.plate)
-      from public.vehicles v where v.tenant_id = t.id
+      from public.vehicles v
+      left join public.depositors dd on dd.vehicle_id = v.id and dd.tenant_id = v.tenant_id
+      where v.tenant_id = t.id
     ), '[]'::jsonb),
     'movements', coalesce((
       select jsonb_agg(jsonb_build_object(

@@ -104,14 +104,14 @@ deploy/                    Copie prête à déployer (ignorée par Git)
 - **Sécurité** : RLS activée partout, helper `public.owns_tenant(tenant_id)`.
   Le dépositaire n'accède aux données **que via des RPC** `security definer`.
 - **RPC principales** :
-  - `create_depositor(p_tenant, p_name, p_phone, p_code)`
-  - `update_depositor(p_depositor, p_name, p_phone, p_code, p_active)`
+  - `create_depositor(p_tenant, p_name, p_phone, p_code, p_vehicle)` — voiture facultative
+  - `update_depositor(p_depositor, p_name, p_phone, p_code, p_active, p_vehicle)`
   - `delete_depositor(p_depositor)`
   - `depositor_login(p_token, p_code)` → session
-  - `depositor_home(p_session)` → `{ depositor, tenant, vehicles[], totals:{USD,FC}, count, recent[],
+  - `depositor_home(p_session)` → `{ depositor, tenant, vehicle, vehicles[], totals:{USD,FC}, count, recent[],
     withdrawal_totals, withdrawal_count, recent_withdrawals[] }`
-  - `depositor_add_deposit(p_session, p_amount, p_currency, p_vehicle, p_note)`
-  - `depositor_add_withdrawal(p_session, p_amount, p_currency, p_description, p_vehicle)`
+  - `depositor_add_deposit(...)`, `depositor_add_withdrawal(...)` : la voiture attribuée
+    au dépositaire est appliquée automatiquement.
   - `depositor_logout(p_session)`
   - `tenant_stats(p_tenant)` → `{ totals, today, count, today_count, withdrawal_*, depositors[] }`
   - **Superadmin** : `platform_is_admin()` → bool ; `platform_overview()` → tous les
@@ -136,7 +136,7 @@ C'est pourquoi `supabase/upgrade/` contient 10 fichiers séparés.
 
 - Rester cohérent avec le style existant (modules ES, noms en camelCase, UI en français).
 - **Toute modification d'un fichier client** → incrémenter `VERSION` dans `sw.js`
-  (actuellement `kongo-nova-trans-v14`), sinon une ancienne version peut rester en cache.
+  (actuellement `kongo-nova-trans-v15`), sinon une ancienne version peut rester en cache.
 - Ne jamais exposer la clé `service_role` côté client.
 - Les montants : toujours séparer FC et USD, jamais de conversion.
 - Tester sur mobile (responsive) et vérifier la console (aucune erreur).
@@ -153,6 +153,12 @@ C'est pourquoi `supabase/upgrade/` contient 10 fichiers séparés.
 - Dépôts : saisie dépositaire (USD/FC, véhicule facultatif, note) et encaissement manuel patron.
 - Sorties : montant, devise, **description obligatoire**, véhicule facultatif ;
   saisissables par le dépositaire **et** le patron ; affichage « Sorties » + « Solde » par devise.
+- **Voiture ↔ dépositaire** : une voiture peut être attribuée à un seul dépositaire
+  (`depositors.vehicle_id`, facultatif). Sélection à la création/modification du dépositaire ;
+  voiture préselectionnée dans les formulaires de dépôt/sortie ; mention sur les cartes
+  dépositaire/véhicule et dans la console superadmin. Migration : `supabase/upgrade-vehicle-link/01…15`.
+- **Mobile-first** : barre de navigation **fixe en bas** à toutes les tailles, contenu centré
+  (max 760 px), barre latérale désactivée, déconnexion aussi dans la barre du haut.
 - Tableau de bord patron : total encaissé, sorties, solde, mouvements du jour,
   derniers mouvements mixtes, compteurs, top collecteurs, temps réel.
 - Vue dépositaire : bascule Dépôt/Sortie, solde par devise, « Mes mouvements ».
@@ -171,7 +177,17 @@ C'est pourquoi `supabase/upgrade/` contient 10 fichiers séparés.
 - Lien « Configuration Supabase » **retiré** de la page de connexion (l'écran reste
   accessible par `#/setup` en secours).
 
-### Dernières actions (09/12/2026)
+### Dernières actions (11/12/2026)
+- **Voiture liée au dépositaire** : `depositors.vehicle_id` (facultatif, une voiture =
+  un dépositaire par garage). Création/modification du dépositaire avec sélection du
+  véhicule ; préselection automatique dans les dépôts/sorties ; voiture affichée sur
+  les cartes et dans la console superadmin. Migration à exécuter :
+  `supabase/upgrade-vehicle-link/01…15` (une instruction par fichier).
+- **Mobile-first** : barre de navigation fixe en bas sur ordinateur et mobile,
+  sidebar retirée, contenu centré (760 px max), déconnexion dans la barre du haut.
+- `sw.js` → `kongo-nova-trans-v15`.
+
+### Actions (09/12/2026)
 - `DEFAULT_CONFIG` rempli (URL + clé anon) → plus d'écran de configuration.
 - **URL Supabase corrigée** : `hitmuvxsflteygeyacjnc` (lettre en trop, DNS inexistant)
   → `hitmuvxsfltegeyacjnc`. C'était la cause du « Load failed » à l'inscription.
@@ -263,7 +279,9 @@ Préparé pour PWABuilder (guide complet : `PWABUILDER.md`).
 | Ctrl + Espace n'ouvre rien | Être sur `#/login` ou `#/signup` ; sinon ouvrir directement `#/superadmin`. |
 | Superadmin : « Accès refusé » | Exécuter `supabase/superadmin/01…21` puis ajouter l'email dans `platform_admins` (fichier 08). |
 | Superadmin : « Accès réservé au super-administrateur » | Le compte connecté n'est pas dans `platform_admins`. |
-| Superadmin : boutons Ajouter/Modifier absents ou erreur « Could not find the function » | Exécuter `supabase/superadmin/06` puis `10…21` (CRUD). |
+| « Could not find the column 'vehicle_id' » / erreur à la création d'un dépositaire | Exécuter `supabase/upgrade-vehicle-link/01…15` dans l'ordre (une instruction par fichier). |
+| « Ce véhicule est déjà attribué à un autre dépositaire » | Normal : une voiture ne peut être liée qu'à un seul dépositaire. Libérez-la d'abord. |
+| Superadmin : boutons Ajouter/Modifier absents ou erreur « Could not find the function » | Exécuter `supabase/superadmin/06` puis `10…21` (CRUD), puis `upgrade-vehicle-link/11…15` si le véhicule n'apparaît pas. |
 | PWABuilder : « Couldn't find a suitable base image » | Bug PWABuilder (service d'images/DNS) depuis le 3/12/2026, pas le manifeste. Réessayer plus tard, ou choisir la cible **Android** pour un APK. |
 
 ### Comptes & données de test

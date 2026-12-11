@@ -29,15 +29,21 @@ begin
     ),
     'depositors', coalesce((
       select jsonb_agg(jsonb_build_object(
-        'id', d.id, 'name', d.name, 'phone', d.phone, 'active', d.active, 'created_at', d.created_at
+        'id', d.id, 'name', d.name, 'phone', d.phone, 'active', d.active,
+        'vehicle_id', d.vehicle_id, 'vehicle_plate', dv.plate, 'created_at', d.created_at
       ) order by d.name)
-      from public.depositors d where d.tenant_id = t.id
+      from public.depositors d
+      left join public.vehicles dv on dv.id = d.vehicle_id
+      where d.tenant_id = t.id
     ), '[]'::jsonb),
     'vehicles', coalesce((
       select jsonb_agg(jsonb_build_object(
-        'id', v.id, 'plate', v.plate, 'model', v.model, 'status', v.status, 'daily_rate', v.daily_rate
+        'id', v.id, 'plate', v.plate, 'model', v.model, 'status', v.status, 'daily_rate', v.daily_rate,
+        'depositor_id', dd.id, 'depositor_name', dd.name
       ) order by v.plate)
-      from public.vehicles v where v.tenant_id = t.id
+      from public.vehicles v
+      left join public.depositors dd on dd.vehicle_id = v.id and dd.tenant_id = v.tenant_id
+      where v.tenant_id = t.id
     ), '[]'::jsonb),
     'movements', coalesce((
       select jsonb_agg(jsonb_build_object(

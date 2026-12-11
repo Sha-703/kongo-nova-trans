@@ -164,7 +164,7 @@ async function loadData() {
 
   const [depRes, vehRes, txRes, outRes, statsRes] = await Promise.all([
     sb.from('depositors')
-      .select('id,name,phone,token,access_code,active,created_at')
+      .select('id,name,phone,token,access_code,active,vehicle_id,created_at')
       .eq('tenant_id', t)
       .order('created_at', { ascending: true }),
     sb.from('vehicles')
@@ -565,6 +565,9 @@ function shellHtml() {
           <button class="btn btn-primary btn-sm" data-act="deposit-new">
             ${icon('plus', 16)}<span>Nouveau dépôt</span>
           </button>
+          <button class="icon-btn" data-act="signout" title="Se déconnecter" aria-label="Se déconnecter">
+            ${icon('logout', 16)}
+          </button>
         </div>
       </header>
 
@@ -789,6 +792,7 @@ function viewDepositors() {
 
 function personCard(d) {
   const st = depStats(d.id);
+  const veh = d.vehicle_id ? findVehicle(d.vehicle_id) : null;
   return `
   <article class="card person-card ${d.active ? '' : 'person-off'}">
     <div class="person-head">
@@ -797,6 +801,9 @@ function personCard(d) {
         <div class="person-name">${esc(d.name)}</div>
         <div class="person-sub">
           ${d.phone ? `${icon('phone', 12)} ${esc(d.phone)}` : `${icon('key', 12)} Code d’accès actif`}
+        </div>
+        <div class="person-sub">
+          ${veh ? `${icon('car', 12)} ${esc(veh.plate)}${veh.model ? ` · ${esc(veh.model)}` : ''}` : `${icon('car', 12)} Aucun véhicule attribué`}
         </div>
       </div>
       ${d.active ? '<span class="badge green">Actif</span>' : '<span class="badge red">Inactif</span>'}
@@ -870,6 +877,7 @@ function viewVehicles() {
 function vehicleCard(v) {
   const st = VEHICLE_STATUS[v.status] || VEHICLE_STATUS.available;
   const rate = num(v.daily_rate);
+  const dep = S.depositors.find((d) => d.vehicle_id === v.id) || null;
   return `
   <article class="card vehicle-card">
     <div class="vehicle-top">
@@ -879,6 +887,7 @@ function vehicleCard(v) {
     <div>
       <div class="vehicle-model">${esc(v.model || 'Modèle non renseigné')}</div>
       <div class="vehicle-meta">Ajouté le ${fmtDate(v.created_at, true)}</div>
+      <div class="vehicle-meta">${dep ? `${icon('user', 12)} Attribué à ${esc(dep.name)}` : `${icon('user', 12)} Aucun dépositaire attribué`}</div>
     </div>
     <div class="vehicle-rate">
       <strong>${rate > 0 ? money(rate, S.tenant.default_currency) : '—'}</strong>
@@ -1386,6 +1395,13 @@ function openDepositModal() {
   const errorBox = el.querySelector('#dep-error');
   const submit = form.querySelector('button[type="submit"]');
 
+  const depSelect = el.querySelector('#dep-depositor');
+  const vehSelect = el.querySelector('#dep-vehicle');
+  depSelect.addEventListener('change', () => {
+    const dep = findDepositor(depSelect.value);
+    if (dep && dep.vehicle_id) vehSelect.value = dep.vehicle_id;
+  });
+
   function updatePreview() {
     const value = parseAmount(amountInput.value);
     preview.textContent = Number.isFinite(value) && value > 0
@@ -1519,6 +1535,13 @@ function openWithdrawalModal() {
   const errorBox = el.querySelector('#out-error');
   const submit = form.querySelector('button[type="submit"]');
 
+  const outDepSelect = el.querySelector('#out-depositor');
+  const outVehSelect = el.querySelector('#out-vehicle');
+  outDepSelect.addEventListener('change', () => {
+    const dep = findDepositor(outDepSelect.value);
+    if (dep && dep.vehicle_id) outVehSelect.value = dep.vehicle_id;
+  });
+
   function updatePreview() {
     const value = parseAmount(amountInput.value);
     preview.textContent = Number.isFinite(value) && value > 0
@@ -1590,6 +1613,16 @@ function openDepositorModal(dep = null) {
   const editing = Boolean(dep);
   const suggestedCode = randomCode(5);
 
+  // Une voiture ne peut être attribuée qu'à un seul dépositaire.
+  const availableVehicles = S.vehicles.filter((v) => {
+    const owner = S.depositors.find((d) => d.vehicle_id === v.id);
+    return !owner || (editing && owner.id === dep.id);
+  });
+  const currentVehicle = editing && dep.vehicle_id ? dep.vehicle_id : '';
+  const vehicleOptions = availableVehicles
+    .map((v) => `<option value="${v.id}" ${v.id === currentVehicle ? 'selected' : ''}>${esc(v.plate)}${v.model ? ` · ${esc(v.model)}` : ''}</option>`)
+    .join('');
+
   const modal = openModal({
     title: editing ? 'Modifier le dépositaire' : 'Nouveau dépositaire',
     subtitle: editing ? dep.name : 'Il recevra un lien personnel et un code',
@@ -1605,6 +1638,15 @@ function openDepositorModal(dep = null) {
           <label for="nd-phone">Téléphone (facultatif)</label>
           <input class="input" id="nd-phone" name="phone" inputmode="tel" maxlength="30"
                  placeholder="+243 81 000 0000" value="${editing && dep.phone ? esc(dep.phone) : ''}" />
+        </div>
+
+        <div class="field">
+          <label for="nd-vehicle">Véhicule attribué (facultatif)</label>
+          <select class="select" id="nd-vehicle" ${availableVehicles.length ? '' : 'disabled'}>
+            <option value="">${S.vehicles.length ? 'Aucun véhicule' : 'Aucun véhicule enregistré'}</option>
+            ${vehicleOptions}
+          </select>
+          <span class="hint">Chaque véhicule ne peut être attribué qu’à un seul dépositaire.</span>
         </div>
 
         <div class="field">
@@ -1646,6 +1688,8 @@ function openDepositorModal(dep = null) {
     const name = nameInput.value.trim();
     const phone = el.querySelector('#nd-phone').value.trim();
     const code = codeInput.value.trim();
+    const vehicleSelect = el.querySelector('#nd-vehicle');
+    const vehicleId = vehicleSelect ? vehicleSelect.value || null : null;
 
     if (!name) {
       errorBox.textContent = 'Le nom est obligatoire.';
@@ -1669,7 +1713,8 @@ function openDepositorModal(dep = null) {
           p_name: name,
           p_phone: phone || null,
           p_code: code,
-          p_active: dep.active
+          p_active: dep.active,
+          p_vehicle: vehicleId
         });
         if (error) throw error;
         modal.close();
@@ -1680,7 +1725,8 @@ function openDepositorModal(dep = null) {
           p_tenant: S.tenant.id,
           p_name: name,
           p_phone: phone || null,
-          p_code: code
+          p_code: code,
+          p_vehicle: vehicleId
         });
         if (error) throw error;
 
@@ -1859,7 +1905,8 @@ async function regenerateCode(dep) {
     p_name: dep.name,
     p_phone: dep.phone || null,
     p_code: code,
-    p_active: dep.active
+    p_active: dep.active,
+    p_vehicle: dep.vehicle_id || null
   });
   if (error) throw error;
 
@@ -1886,7 +1933,8 @@ async function toggleDepositor(dep) {
     p_name: dep.name,
     p_phone: dep.phone || null,
     p_code: dep.access_code,
-    p_active: !dep.active
+    p_active: !dep.active,
+    p_vehicle: dep.vehicle_id || null
   });
   if (error) throw error;
 

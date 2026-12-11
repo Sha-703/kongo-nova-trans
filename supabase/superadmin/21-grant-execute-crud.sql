@@ -4,7 +4,7 @@ do $$
 begin
   execute 'revoke all on function public.platform_save_tenant(uuid, text, text, text) from public';
   execute 'revoke all on function public.platform_delete_tenant(uuid) from public';
-  execute 'revoke all on function public.platform_save_depositor(uuid, uuid, text, text, text, boolean) from public';
+  execute 'revoke all on function public.platform_save_depositor(uuid, uuid, text, text, text, boolean, uuid) from public';
   execute 'revoke all on function public.platform_delete_depositor(uuid) from public';
   execute 'revoke all on function public.platform_save_vehicle(uuid, uuid, text, text, text, numeric) from public';
   execute 'revoke all on function public.platform_delete_vehicle(uuid) from public';
@@ -16,7 +16,7 @@ begin
 
   execute 'grant execute on function public.platform_save_tenant(uuid, text, text, text) to authenticated';
   execute 'grant execute on function public.platform_delete_tenant(uuid) to authenticated';
-  execute 'grant execute on function public.platform_save_depositor(uuid, uuid, text, text, text, boolean) to authenticated';
+  execute 'grant execute on function public.platform_save_depositor(uuid, uuid, text, text, text, boolean, uuid) to authenticated';
   execute 'grant execute on function public.platform_delete_depositor(uuid) to authenticated';
   execute 'grant execute on function public.platform_save_vehicle(uuid, uuid, text, text, text, numeric) to authenticated';
   execute 'grant execute on function public.platform_delete_vehicle(uuid) to authenticated';

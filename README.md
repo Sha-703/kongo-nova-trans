@@ -29,6 +29,7 @@
    - Le script crée les tables, les index, les règles RLS, les fonctions (RPC) et active le temps réel.
    - Il peut être relancé sans danger : il ne supprime aucune donnée.
    - **Base déjà installée avant l'ajout des sorties ?** Exécute une seule fois [`supabase/upgrade-sorties.sql`](supabase/upgrade-sorties.sql) : il ajoute la table `withdrawals` et met à jour les fonctions concernées.
+   - **Base déjà installée avant le lien voiture ↔ dépositaire ?** Exécute dans l'ordre les scripts de [`supabase/upgrade-vehicle-link/`](supabase/upgrade-vehicle-link/) (`01` à `15`, **une instruction par fichier**).
 5. Va dans **Project Settings → API** et copie :
    - **Project URL** (ex. `https://abcdefgh.supabase.co`)
    - **anon public** key
@@ -230,6 +231,7 @@ PWABUILDER.md             Guide pas à pas APK/AAB Android
 supabase/schema.sql       Schéma complet : tables, RLS, RPC, temps réel
 supabase/upgrade-sorties.sql  Mise à niveau : ajoute les sorties à une base existante
 supabase/upgrade/         La même migration en 10 scripts d'une seule instruction
+supabase/upgrade-vehicle-link/  Voiture attribuée au dépositaire (15 scripts unitaires)
 supabase/superadmin/      Console plateforme : SQL + guide d'installation
 vendor/supabase.js        Librairie Supabase (UMD, chargée localement)
 icons/                    Icônes PWA (192, 512, maskable, Apple)

@@ -41,6 +41,11 @@ que l’instruction au curseur) :
 >
 > Après le fichier **21**, réexécute **`09-reload-cache.sql`** pour que l’API voie
 > immédiatement toutes les nouvelles fonctions.
+>
+> **Lien voiture ↔ dépositaire** : le fichier `12-function-save-depositor.sql` accepte
+> maintenant `p_vehicle`. Pour l’activer sur une base existante, exécute aussi les
+> scripts `11` à `15` de [`../upgrade-vehicle-link/`](../upgrade-vehicle-link/) puis
+> `09-reload-cache.sql`.
 
 ## 2. Désigner le superadmin
 

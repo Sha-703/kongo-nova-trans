@@ -452,7 +452,7 @@ async function openTenant(tenantId) {
             <div class="sa-line">
               <div class="sa-line-main">
                 <strong>${esc(d.name)}</strong>
-                <span class="muted tiny">${esc(d.phone || 'Sans téléphone')}</span>
+                <span class="muted tiny">${esc(d.phone || 'Sans téléphone')}${d.vehicle_plate ? ` · ${esc(d.vehicle_plate)}` : ''}</span>
               </div>
               <span class="badge ${d.active ? 'green' : 'red'}">${d.active ? 'Actif' : 'Inactif'}</span>
               <div class="sa-line-actions">
@@ -469,7 +469,7 @@ async function openTenant(tenantId) {
             <div class="sa-line">
               <div class="sa-line-main">
                 <strong>${esc(v.plate)}</strong>
-                <span class="muted tiny">${esc(v.model || 'Modèle non renseigné')}</span>
+                <span class="muted tiny">${esc(v.model || 'Modèle non renseigné')}${v.depositor_name ? ` · ${esc(v.depositor_name)}` : ' · Non attribué'}</span>
               </div>
               <span class="muted tiny">${money(v.daily_rate, 'USD')}/jour</span>
               <span class="badge ${v.status === 'available' ? 'green' : v.status === 'rented' ? 'blue' : 'gold'}">${vehicleStatus(v.status)}</span>
@@ -500,13 +500,13 @@ async function openTenant(tenantId) {
 
         el.querySelector('[data-edit-tenant]')?.addEventListener('click', () => openTenantForm(t));
         el.querySelector('[data-del-tenant]')?.addEventListener('click', () => deleteTenant(t));
-        el.querySelector('[data-add-depositor]')?.addEventListener('click', () => openDepositorForm(tenantId));
+        el.querySelector('[data-add-depositor]')?.addEventListener('click', () => openDepositorForm(tenantId, null, vehicles));
         el.querySelector('[data-add-vehicle]')?.addEventListener('click', () => openVehicleForm(tenantId, null, t.default_currency));
 
         el.querySelectorAll('[data-edit-depositor]').forEach((btn) => {
           btn.addEventListener('click', () => {
             const dep = find(depositors, btn.getAttribute('data-edit-depositor'));
-            if (dep) openDepositorForm(tenantId, dep);
+            if (dep) openDepositorForm(tenantId, dep, vehicles);
           });
         });
 
@@ -657,9 +657,17 @@ async function openTenantForm(tenant = null) {
    Modal : dépositaire
    -------------------------------------------------------------------------- */
 
-function openDepositorForm(tenantId, dep = null) {
+function openDepositorForm(tenantId, dep = null, vehicles = []) {
   const editing = Boolean(dep);
   const suggested = randomCode(5);
+
+  const availableVehicles = vehicles.filter(
+    (v) => !v.depositor_id || (editing && v.depositor_id === dep.id)
+  );
+  const currentVehicle = editing && dep.vehicle_id ? dep.vehicle_id : '';
+  const vehicleOptions = availableVehicles
+    .map((v) => `<option value="${v.id}" ${v.id === currentVehicle ? 'selected' : ''}>${esc(v.plate)}${v.model ? ` · ${esc(v.model)}` : ''}</option>`)
+    .join('');
 
   const modal = openModal({
     title: editing ? 'Modifier le dépositaire' : 'Nouveau dépositaire',
@@ -675,6 +683,14 @@ function openDepositorForm(tenantId, dep = null) {
           <label for="sa-d-phone">Téléphone (facultatif)</label>
           <input class="input" id="sa-d-phone" inputmode="tel" maxlength="30"
                  placeholder="+243 81 000 0000" value="${editing && dep.phone ? esc(dep.phone) : ''}" />
+        </div>
+        <div class="field">
+          <label for="sa-d-vehicle">Véhicule attribué (facultatif)</label>
+          <select class="select" id="sa-d-vehicle" ${availableVehicles.length ? '' : 'disabled'}>
+            <option value="">${vehicles.length ? 'Aucun véhicule' : 'Aucun véhicule enregistré'}</option>
+            ${vehicleOptions}
+          </select>
+          <span class="hint">Chaque véhicule ne peut être attribué qu’à un seul dépositaire.</span>
         </div>
         <div class="form-grid two">
           <div class="field">
@@ -711,6 +727,8 @@ function openDepositorForm(tenantId, dep = null) {
     const phone = el.querySelector('#sa-d-phone').value.trim();
     const code = el.querySelector('#sa-d-code').value.trim();
     const active = el.querySelector('#sa-d-active').value === '1';
+    const vehicleSelect = el.querySelector('#sa-d-vehicle');
+    const vehicleId = vehicleSelect ? vehicleSelect.value || null : null;
 
     if (!name) {
       errorBox.textContent = 'Le nom du dépositaire est obligatoire.';
@@ -734,7 +752,8 @@ function openDepositorForm(tenantId, dep = null) {
         p_name: name,
         p_phone: phone || null,
         p_code: code || null,
-        p_active: active
+        p_active: active,
+        p_vehicle: vehicleId
       });
       if (error) throw error;
 

@@ -216,6 +216,7 @@ function renderHome(app, token, session, home, options = {}) {
   const depositor = home.depositor || {};
   const totals = home.totals || { USD: 0, FC: 0 };
   const vehicles = Array.isArray(home.vehicles) ? home.vehicles : [];
+  const assignedVehicle = home.vehicle || null;
   const recent = Array.isArray(home.recent) ? home.recent : [];
   const withdrawalTotals = home.withdrawal_totals || { USD: 0, FC: 0 };
   const recentWithdrawals = Array.isArray(home.recent_withdrawals) ? home.recent_withdrawals : [];
@@ -275,6 +276,7 @@ function renderHome(app, token, session, home, options = {}) {
           · solde ${money(balanceOther, otherCurrency)}
         </div>
         <div class="hero-sub" style="margin-top:16px">
+          ${assignedVehicle ? `<span class="hero-chip">${icon('car', 14)} <strong>${esc(assignedVehicle.plate)}</strong></span>` : ''}
           <span class="hero-chip">${icon('arrowDown', 14)} <strong>${Number(home.count || 0)}</strong> dépôt(s)</span>
           <span class="hero-chip">${icon('arrowUpRight', 14)} <strong>${Number(home.withdrawal_count || 0)}</strong> sortie(s)</span>
           ${firstMovement ? `<span class="hero-chip">${icon('clock', 14)} dernier ${esc(timeAgo(firstMovement.created_at))}</span>` : ''}
@@ -287,8 +289,8 @@ function renderHome(app, token, session, home, options = {}) {
             <button type="button" data-mode="deposit" class="active">${icon('arrowDown', 15)} Dépôt</button>
             <button type="button" data-mode="withdrawal">${icon('arrowUpRight', 15)} Sortie</button>
           </div>
-          <div id="panel-deposit" style="margin-top:16px">${depositForm(vehicles, defaultCurrency)}</div>
-          <div id="panel-withdrawal" class="hidden" style="margin-top:16px">${withdrawalForm(vehicles, defaultCurrency)}</div>
+          <div id="panel-deposit" style="margin-top:16px">${depositForm(vehicles, defaultCurrency, assignedVehicle)}</div>
+          <div id="panel-withdrawal" class="hidden" style="margin-top:16px">${withdrawalForm(vehicles, defaultCurrency, assignedVehicle)}</div>
         `}
       </section>
 
@@ -384,9 +386,9 @@ function renderHome(app, token, session, home, options = {}) {
       return;
     }
 
-    const vehicleId = app.querySelector('#depo-vehicle')
-      ? app.querySelector('#depo-vehicle').value || null
-      : null;
+    const vehicleId = assignedVehicle
+      ? assignedVehicle.id
+      : (app.querySelector('#depo-vehicle') ? app.querySelector('#depo-vehicle').value || null : null);
     const note = app.querySelector('#depo-note')
       ? app.querySelector('#depo-note').value.trim() || null
       : null;
@@ -504,9 +506,9 @@ function renderHome(app, token, session, home, options = {}) {
       return;
     }
 
-    const vehicleId = app.querySelector('#out-vehicle')
-      ? app.querySelector('#out-vehicle').value || null
-      : null;
+    const vehicleId = assignedVehicle
+      ? assignedVehicle.id
+      : (app.querySelector('#out-vehicle') ? app.querySelector('#out-vehicle').value || null : null);
 
     const initial = outSubmit.innerHTML;
     outSubmit.disabled = true;
@@ -577,19 +579,34 @@ function renderHome(app, token, session, home, options = {}) {
    Fragments
    -------------------------------------------------------------------------- */
 
-function depositForm(vehicles, defaultCurrency) {
-  const vehicleField = vehicles.length ? `
+function vehicleFieldHtml(assignedVehicle, vehicles, prefix) {
+  if (assignedVehicle) {
+    return `
     <div class="field">
-      <label for="depo-vehicle">Véhicule concerné (facultatif)</label>
-      <select class="select" id="depo-vehicle">
+      <span class="label">Véhicule attribué</span>
+      <div class="assigned-vehicle">${icon('car', 16)} <span>${esc(assignedVehicle.plate)}${assignedVehicle.model ? ` · ${esc(assignedVehicle.model)}` : ''}</span></div>
+      <span class="hint">Vos mouvements sont automatiquement liés à ce véhicule.</span>
+    </div>`;
+  }
+
+  if (!vehicles.length) return '';
+
+  return `
+    <div class="field">
+      <label for="${prefix}-vehicle">Véhicule concerné (facultatif)</label>
+      <select class="select" id="${prefix}-vehicle">
         <option value="">Aucun véhicule</option>
         ${vehicles.map((v) => `<option value="${v.id}">${esc(v.plate)}${v.model ? ` · ${esc(v.model)}` : ''}</option>`).join('')}
       </select>
-    </div>` : '';
+    </div>`;
+}
 
-  const hasVehicles = vehicles.length
-    ? ''
-    : '<p class="hint" style="margin-top:-4px">Aucun véhicule enregistré pour le moment.</p>';
+function depositForm(vehicles, defaultCurrency, assignedVehicle = null) {
+  const vehicleField = vehicleFieldHtml(assignedVehicle, vehicles, 'depo');
+
+  const hasVehicles = !assignedVehicle && !vehicles.length
+    ? '<p class="hint" style="margin-top:-4px">Aucun véhicule enregistré pour le moment.</p>'
+    : '';
 
   return `
   <form id="add-form" class="form-grid" novalidate>
@@ -625,15 +642,8 @@ function depositForm(vehicles, defaultCurrency) {
   </form>`;
 }
 
-function withdrawalForm(vehicles, defaultCurrency) {
-  const vehicleField = vehicles.length ? `
-    <div class="field">
-      <label for="out-vehicle">Véhicule concerné (facultatif)</label>
-      <select class="select" id="out-vehicle">
-        <option value="">Aucun véhicule</option>
-        ${vehicles.map((v) => `<option value="${v.id}">${esc(v.plate)}${v.model ? ` · ${esc(v.model)}` : ''}</option>`).join('')}
-      </select>
-    </div>` : '';
+function withdrawalForm(vehicles, defaultCurrency, assignedVehicle = null) {
+  const vehicleField = vehicleFieldHtml(assignedVehicle, vehicles, 'out');
 
   return `
   <form id="out-form" class="form-grid" novalidate>
