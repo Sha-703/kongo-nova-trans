@@ -5,7 +5,7 @@ import {
   icon, brandMark, esc, money, moneyHtml, fmtNumber, initials, fmtDate,
   fmtDateTime, dayLabel, timeAgo, toast, openModal, closeModal, confirmDialog,
   copyText, joinUrl, shareLink, parseAmount, downloadCsv, mapSupabaseError,
-  randomCode, deburr
+  randomCode, deburr, loadingScreen, skeletonList, setBusy
 } from './ui.js';
 
 /* --------------------------------------------------------------------------
@@ -371,9 +371,7 @@ export function renderOnboarding(app, user) {
       return;
     }
 
-    const initial = submit.innerHTML;
-    submit.disabled = true;
-    submit.textContent = 'Création…';
+    const restore = setBusy(submit, 'Création…');
 
     try {
       const { error } = await db().from('tenants').insert({
@@ -391,8 +389,7 @@ export function renderOnboarding(app, user) {
     } catch (error) {
       errorBox.textContent = mapSupabaseError(error, 'Impossible de créer le garage.');
       errorBox.classList.remove('hidden');
-      submit.disabled = false;
-      submit.innerHTML = initial;
+      restore();
     }
   });
 }
@@ -429,6 +426,10 @@ export async function renderOwnerApp(app, ctx) {
   app.onsubmit = onAppSubmit;
   app.oninput = onAppInput;
   app.onchange = onAppChange;
+
+  if (tenantChanged) {
+    app.innerHTML = loadingScreen('Chargement de votre garage…');
+  }
 
   try {
     await loadData();
@@ -1170,7 +1171,7 @@ function viewSettings() {
         </button>
       </div>
       <div id="audit-list" class="audit-list">
-        <div class="hint">Chargement…</div>
+        ${skeletonList(3)}
       </div>
       <p class="tiny muted" style="line-height:1.6">
         Dépôts, sorties, connexions et modifications de votre garage. Aucun code d’accès n’y figure.
@@ -1221,6 +1222,9 @@ async function loadAudit() {
   if (!rootEl) return;
   const box = rootEl.querySelector('#audit-list');
   if (!box) return;
+  const refreshBtn = rootEl.querySelector('[data-act="audit-refresh"]');
+  box.innerHTML = skeletonList(3);
+  if (refreshBtn) refreshBtn.disabled = true;
 
   try {
     const { data, error } = await db().rpc('tenant_audit_log', {
@@ -1234,6 +1238,8 @@ async function loadAudit() {
       : '<div class="hint">Aucune activité enregistrée pour le moment.</div>';
   } catch {
     box.innerHTML = '<div class="hint">Journal indisponible pour le moment.</div>';
+  } finally {
+    if (refreshBtn) refreshBtn.disabled = false;
   }
 }
 
@@ -1328,6 +1334,8 @@ async function onAppSubmit(event) {
     return;
   }
 
+  const submit = form.querySelector('button[type="submit"]');
+  const restore = setBusy(submit, 'Enregistrement…');
   try {
     const { error } = await db()
       .from('tenants')
@@ -1341,6 +1349,7 @@ async function onAppSubmit(event) {
   } catch (error) {
     console.error(error);
     toast(mapSupabaseError(error, 'Enregistrement impossible.'), 'err');
+    restore();
   }
 }
 
@@ -1478,9 +1487,7 @@ function openDepositModal() {
       return;
     }
 
-    const initial = submit.innerHTML;
-    submit.disabled = true;
-    submit.textContent = 'Enregistrement…';
+    const restore = setBusy(submit, 'Enregistrement…');
 
     try {
       const { error } = await db().from('deposits').insert({
@@ -1499,8 +1506,7 @@ function openDepositModal() {
     } catch (error) {
       errorBox.textContent = mapSupabaseError(error, 'Enregistrement impossible.');
       errorBox.classList.remove('hidden');
-      submit.disabled = false;
-      submit.innerHTML = initial;
+      restore();
     }
   });
 }
@@ -1625,9 +1631,7 @@ function openWithdrawalModal() {
       return;
     }
 
-    const initial = submit.innerHTML;
-    submit.disabled = true;
-    submit.textContent = 'Enregistrement…';
+    const restore = setBusy(submit, 'Enregistrement…');
 
     try {
       const { error } = await db().from('withdrawals').insert({
@@ -1646,8 +1650,7 @@ function openWithdrawalModal() {
     } catch (error) {
       errorBox.textContent = mapSupabaseError(error, 'Enregistrement impossible.');
       errorBox.classList.remove('hidden');
-      submit.disabled = false;
-      submit.innerHTML = initial;
+      restore();
     }
   });
 }
@@ -1757,9 +1760,7 @@ function openDepositorModal(dep = null) {
       return;
     }
 
-    const initial = submit.innerHTML;
-    submit.disabled = true;
-    submit.textContent = 'Enregistrement…';
+    const restore = setBusy(submit, 'Enregistrement…');
 
     try {
       if (editing) {
@@ -1793,8 +1794,7 @@ function openDepositorModal(dep = null) {
     } catch (error) {
       errorBox.textContent = mapSupabaseError(error, 'Enregistrement impossible.');
       errorBox.classList.remove('hidden');
-      submit.disabled = false;
-      submit.innerHTML = initial;
+      restore();
     }
   });
 }
@@ -1922,9 +1922,7 @@ function openVehicleModal(vehicle = null) {
       daily_rate: Number(parseAmount(el.querySelector('#veh-rate').value) || 0)
     };
 
-    const initial = submit.innerHTML;
-    submit.disabled = true;
-    submit.textContent = 'Enregistrement…';
+    const restore = setBusy(submit, 'Enregistrement…');
 
     try {
       if (editing) {
@@ -1941,8 +1939,7 @@ function openVehicleModal(vehicle = null) {
     } catch (error) {
       errorBox.textContent = mapSupabaseError(error, 'Enregistrement impossible.');
       errorBox.classList.remove('hidden');
-      submit.disabled = false;
-      submit.innerHTML = initial;
+      restore();
     }
   });
 }

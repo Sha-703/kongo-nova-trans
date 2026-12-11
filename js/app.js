@@ -6,7 +6,7 @@ import { renderAuth } from './auth.js';
 import { renderOwnerApp, loadTenant, renderOnboarding } from './owner.js';
 import { renderDepositorApp } from './depositor.js';
 import { renderSuperAdmin } from './superadmin.js';
-import { icon, brandMark, esc, toast, mapSupabaseError, appBaseUrl, decodeConfigParam } from './ui.js';
+import { icon, brandMark, esc, toast, mapSupabaseError, appBaseUrl, decodeConfigParam, progress, setBusy } from './ui.js';
 
 const app = document.getElementById('app');
 let bootToken = 0;
@@ -198,7 +198,7 @@ function renderSetup(target, { configured = false } = {}) {
   const urlInput = target.querySelector('#setup-url');
   const keyInput = target.querySelector('#setup-key');
 
-  form.addEventListener('submit', (event) => {
+  form.addEventListener('submit', async (event) => {
     event.preventDefault();
     errorBox.classList.add('hidden');
 
@@ -218,11 +218,17 @@ function renderSetup(target, { configured = false } = {}) {
       return;
     }
 
+    const submit = form.querySelector('button[type="submit"]');
+    const restore = setBusy(submit, 'Connexion…');
     saveConfig({ url, anonKey });
     resetClient();
     history.replaceState(null, '', `${location.pathname}${location.search}#/login`);
     toast('Configuration enregistrée.');
-    boot();
+    try {
+      await boot();
+    } finally {
+      restore();
+    }
   });
 
   if (!configured) setTimeout(() => urlInput.focus(), 80);
@@ -256,13 +262,13 @@ function renderBootError(target, error) {
     </div>
   </div>`;
 
-  target.querySelector('#boot-retry').addEventListener('click', () => boot());
+  target.querySelector('#boot-retry').addEventListener('click', () => runBoot());
   target.querySelector('#boot-logout').addEventListener('click', async () => {
     try {
       await db().auth.signOut();
     } catch { /* noop */ }
     location.hash = '#/login';
-    boot();
+    runBoot();
   });
 }
 
@@ -270,7 +276,16 @@ function renderBootError(target, error) {
    Démarrage
    -------------------------------------------------------------------------- */
 
-window.addEventListener('hashchange', () => boot());
+async function runBoot() {
+  progress(true);
+  try {
+    await boot();
+  } finally {
+    progress(false);
+  }
+}
+
+window.addEventListener('hashchange', () => runBoot());
 
 // Raccourci superadmin depuis la page de connexion : Ctrl + Espace.
 window.addEventListener('keydown', (event) => {
@@ -299,4 +314,4 @@ if ('serviceWorker' in navigator) {
   });
 }
 
-boot();
+runBoot();

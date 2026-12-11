@@ -141,7 +141,7 @@ C'est pourquoi `supabase/upgrade/` contient 10 fichiers séparés.
 
 - Rester cohérent avec le style existant (modules ES, noms en camelCase, UI en français).
 - **Toute modification d'un fichier client** → incrémenter `VERSION` dans `sw.js`
-  (actuellement `kongo-nova-trans-v18`), sinon une ancienne version peut rester en cache.
+  (actuellement `kongo-nova-trans-v19`), sinon une ancienne version peut rester en cache.
 - Ne jamais exposer la clé `service_role` côté client.
 - Les montants : toujours séparer FC et USD, jamais de conversion.
 - Tester sur mobile (responsive) et vérifier la console (aucune erreur).
@@ -194,6 +194,9 @@ C'est pourquoi `supabase/upgrade/` contient 10 fichiers séparés.
   Le code n'est **plus réaffichable** (affiché une seule fois à la création ou régénération).
 - **Responsive** : modales ancrées en haut sur mobile (plus de saut à l'ouverture du clavier),
   page non décalée horizontalement, montants fluides ; `sw.js` → `kongo-nova-trans-v17`.
+- **États de chargement** : barre de progression globale, spinner dans les boutons
+  (`setBusy`), squelettes (journal d'activité), écrans de chargement dépositaire / patron /
+  superadmin et spinner de démarrage ; `sw.js` → `kongo-nova-trans-v19`.
 - **Voiture liée au dépositaire** : `depositors.vehicle_id` (facultatif, une voiture =
   un dépositaire par garage). Création/modification du dépositaire avec sélection du
   véhicule ; préselection automatique dans les dépôts/sorties ; voiture affichée sur

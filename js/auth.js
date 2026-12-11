@@ -1,7 +1,7 @@
 /* Kongo Nova Trans — connexion / inscription du propriétaire */
 
 import { db } from './db.js';
-import { icon, brandMark, esc, toast, mapSupabaseError } from './ui.js';
+import { icon, brandMark, esc, toast, mapSupabaseError, setBusy } from './ui.js';
 
 const CAR_ART = `
 <svg class="auth-art" viewBox="0 0 520 220" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -124,9 +124,7 @@ export function renderAuth(app, mode = 'login', notice = '') {
       return;
     }
 
-    const initial = submit.innerHTML;
-    submit.disabled = true;
-    submit.textContent = isLogin ? 'Connexion…' : 'Création…';
+    const restore = setBusy(submit, isLogin ? 'Connexion…' : 'Création…');
 
     try {
       const client = db();
@@ -155,8 +153,7 @@ export function renderAuth(app, mode = 'login', notice = '') {
       location.hash = '#/dashboard';
     } catch (error) {
       showError(mapSupabaseError(error, 'Connexion impossible.'));
-      submit.disabled = false;
-      submit.innerHTML = initial;
+      restore();
     }
   });
 

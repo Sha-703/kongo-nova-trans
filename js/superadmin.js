@@ -7,7 +7,7 @@ import { db } from './db.js';
 import {
   icon, brandMark, esc, toast, money, fmtNumber, fmtDate, fmtDateTime,
   timeAgo, openModal, confirmDialog, mapSupabaseError, parseAmount, randomCode,
-  copyText
+  copyText, setBusy, progress
 } from './ui.js';
 import { getConfig } from './config.js';
 
@@ -122,9 +122,7 @@ function renderLogin(app) {
       return;
     }
 
-    const initial = submit.innerHTML;
-    submit.disabled = true;
-    submit.textContent = 'Vérification…';
+    const restore = setBusy(submit, 'Vérification…');
 
     try {
       const client = db();
@@ -147,8 +145,7 @@ function renderLogin(app) {
     } catch (error) {
       errorBox.textContent = mapSupabaseError(error, 'Connexion impossible.');
       errorBox.classList.remove('hidden');
-      submit.disabled = false;
-      submit.innerHTML = initial;
+      restore();
     }
   });
 
@@ -235,6 +232,7 @@ function renderDenied(app, message) {
 
 async function loadOverview() {
   const { app } = ctx;
+  progress(true);
   app.innerHTML = `
     <div class="sa-wrap">
       <div class="sa-loading">${brandMark(44)}<p>Chargement de la plateforme…</p></div>
@@ -251,6 +249,8 @@ async function loadOverview() {
       return;
     }
     renderDenied(app, mapSupabaseError(error, 'Impossible de charger la plateforme.'));
+  } finally {
+    progress(false);
   }
 }
 
@@ -416,6 +416,7 @@ function tenantCard(t) {
    -------------------------------------------------------------------------- */
 
 async function openTenant(tenantId) {
+  progress(true);
   try {
     const { data, error } = await db().rpc('platform_tenant_detail', { p_tenant: tenantId });
     if (error) throw error;
@@ -545,6 +546,8 @@ async function openTenant(tenantId) {
     });
   } catch (error) {
     toast(mapSupabaseError(error, 'Impossible de charger ce garage.'), 'err');
+  } finally {
+    progress(false);
   }
 }
 
@@ -630,9 +633,7 @@ async function openTenantForm(tenant = null) {
       return;
     }
 
-    const initial = submit.innerHTML;
-    submit.disabled = true;
-    submit.textContent = 'Enregistrement…';
+    const restore = setBusy(submit, 'Enregistrement…');
 
     try {
       const { data: id, error } = await db().rpc('platform_save_tenant', {
@@ -651,8 +652,7 @@ async function openTenantForm(tenant = null) {
     } catch (error) {
       errorBox.textContent = mapSupabaseError(error, 'Enregistrement impossible.');
       errorBox.classList.remove('hidden');
-      submit.disabled = false;
-      submit.innerHTML = initial;
+      restore();
     }
   });
 }
@@ -745,9 +745,7 @@ function openDepositorForm(tenantId, dep = null, vehicles = []) {
       return;
     }
 
-    const initial = submit.innerHTML;
-    submit.disabled = true;
-    submit.textContent = 'Enregistrement…';
+    const restore = setBusy(submit, 'Enregistrement…');
 
     try {
       const { data, error } = await db().rpc('platform_save_depositor', {
@@ -769,8 +767,7 @@ function openDepositorForm(tenantId, dep = null, vehicles = []) {
     } catch (error) {
       errorBox.textContent = mapSupabaseError(error, 'Enregistrement impossible.');
       errorBox.classList.remove('hidden');
-      submit.disabled = false;
-      submit.innerHTML = initial;
+      restore();
     }
   });
 }
@@ -836,9 +833,7 @@ function openVehicleForm(tenantId, vehicle = null, currency = 'USD') {
       return;
     }
 
-    const initial = submit.innerHTML;
-    submit.disabled = true;
-    submit.textContent = 'Enregistrement…';
+    const restore = setBusy(submit, 'Enregistrement…');
 
     try {
       const { error } = await db().rpc('platform_save_vehicle', {
@@ -857,8 +852,7 @@ function openVehicleForm(tenantId, vehicle = null, currency = 'USD') {
     } catch (error) {
       errorBox.textContent = mapSupabaseError(error, 'Enregistrement impossible.');
       errorBox.classList.remove('hidden');
-      submit.disabled = false;
-      submit.innerHTML = initial;
+      restore();
     }
   });
 }
@@ -1067,9 +1061,7 @@ async function openAdmins() {
       return;
     }
 
-    const initial = submit.innerHTML;
-    submit.disabled = true;
-    submit.textContent = 'Ajout…';
+    const restore = setBusy(submit, 'Ajout…');
 
     try {
       const { error } = await db().rpc('platform_add_admin', { p_email: email });
@@ -1080,8 +1072,7 @@ async function openAdmins() {
     } catch (error) {
       errorBox.textContent = mapSupabaseError(error, 'Ajout impossible.');
       errorBox.classList.remove('hidden');
-      submit.disabled = false;
-      submit.innerHTML = initial;
+      restore();
     }
   });
 

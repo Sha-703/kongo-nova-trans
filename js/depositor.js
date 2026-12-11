@@ -3,7 +3,7 @@
 import { db } from './db.js';
 import {
   icon, brandMark, esc, money, moneyHtml, fmtNumber, fmtDateTime, timeAgo,
-  toast, confirmDialog, parseAmount, mapSupabaseError
+  toast, confirmDialog, parseAmount, mapSupabaseError, loadingScreen, setBusy
 } from './ui.js';
 
 const CURRENCIES = ['USD', 'FC'];
@@ -33,6 +33,7 @@ export async function renderDepositorApp(app, token) {
   try { session = localStorage.getItem(key); } catch { session = null; }
 
   if (session) {
+    app.innerHTML = loadingScreen('Chargement de votre caisse…');
     try {
       const home = await fetchHome(session);
       renderHome(app, token, session, home);
@@ -179,9 +180,7 @@ function renderCode(app, token, notice = '') {
       return;
     }
 
-    const initial = submit.innerHTML;
-    submit.disabled = true;
-    submit.textContent = 'Vérification…';
+    const restore = setBusy(submit, 'Vérification…');
 
     try {
       const { data, error } = await db().rpc('depositor_login', {
@@ -198,8 +197,7 @@ function renderCode(app, token, notice = '') {
     } catch (error) {
       errorBox.textContent = mapSupabaseError(error, 'Connexion impossible.');
       errorBox.classList.remove('hidden');
-      submit.disabled = false;
-      submit.innerHTML = initial;
+      restore();
       input.select();
     }
   });
@@ -412,9 +410,7 @@ function renderHome(app, token, session, home, options = {}) {
       ? app.querySelector('#depo-note').value.trim() || null
       : null;
 
-    const initial = submit.innerHTML;
-    submit.disabled = true;
-    submit.textContent = 'Enregistrement…';
+    const restore = setBusy(submit, 'Enregistrement…');
 
     try {
       const { data, error } = await db().rpc('depositor_add_deposit', {
@@ -471,8 +467,7 @@ function renderHome(app, token, session, home, options = {}) {
       }
       errorBox.textContent = mapSupabaseError(error, 'Enregistrement impossible.');
       errorBox.classList.remove('hidden');
-      submit.disabled = false;
-      submit.innerHTML = initial;
+      restore();
     }
   });
 
@@ -529,9 +524,7 @@ function renderHome(app, token, session, home, options = {}) {
       ? assignedVehicle.id
       : (app.querySelector('#out-vehicle') ? app.querySelector('#out-vehicle').value || null : null);
 
-    const initial = outSubmit.innerHTML;
-    outSubmit.disabled = true;
-    outSubmit.textContent = 'Enregistrement…';
+    const restore = setBusy(outSubmit, 'Enregistrement…');
 
     try {
       const { data, error } = await db().rpc('depositor_add_withdrawal', {
@@ -588,8 +581,7 @@ function renderHome(app, token, session, home, options = {}) {
       }
       outError.textContent = mapSupabaseError(error, 'Enregistrement impossible.');
       outError.classList.remove('hidden');
-      outSubmit.disabled = false;
-      outSubmit.innerHTML = initial;
+      restore();
     }
   });
 }

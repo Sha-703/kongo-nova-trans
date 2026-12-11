@@ -334,6 +334,66 @@ export async function copyText(text) {
   }
 }
 
+/* --------------------------------------------------------------------------
+   Indicateurs de chargement
+   -------------------------------------------------------------------------- */
+
+export function spinner(size = 16) {
+  const big = size >= 28;
+  const style = big ? '' : ` style="width:${size}px;height:${size}px"`;
+  return `<span class="spinner${big ? ' lg' : ''}"${style} aria-hidden="true"></span>`;
+}
+
+export function loadingScreen(message = 'Chargement…') {
+  return `<div class="loading-screen" role="status" aria-live="polite">
+    ${spinner(34)}
+    <p>${esc(message)}</p>
+  </div>`;
+}
+
+export function skeletonList(rows = 3) {
+  return `<div class="sk-stack">${Array.from({ length: rows }, () => `
+    <div class="sk-row">
+      <span class="skeleton sk-dot"></span>
+      <div class="grow sk-stack">
+        <span class="skeleton sk-line" style="width:58%"></span>
+        <span class="skeleton sk-line" style="width:34%"></span>
+      </div>
+    </div>`).join('')}</div>`;
+}
+
+/* Affiche un spinner dans un bouton et renvoie une fonction pour restaurer. */
+export function setBusy(button, label = 'Chargement…') {
+  if (!button) return () => {};
+  const initial = button.innerHTML;
+  const wasDisabled = button.disabled;
+  button.disabled = true;
+  button.classList.add('is-loading');
+  button.innerHTML = `${spinner(15)}${esc(label)}`;
+  return () => {
+    button.disabled = wasDisabled;
+    button.classList.remove('is-loading');
+    button.innerHTML = initial;
+  };
+}
+
+let progressEl = null;
+export function progress(active = true) {
+  if (typeof document === 'undefined') return;
+  if (active) {
+    if (!progressEl || !progressEl.isConnected) {
+      progressEl = document.createElement('div');
+      progressEl.className = 'progress-top';
+      progressEl.setAttribute('role', 'progressbar');
+      progressEl.setAttribute('aria-label', 'Chargement');
+      document.body.appendChild(progressEl);
+    }
+    progressEl.style.display = 'block';
+  } else if (progressEl) {
+    progressEl.style.display = 'none';
+  }
+}
+
 export function shareLink(url, text = '') {
   if (navigator.share) {
     navigator.share({ title: 'Kongo Nova Trans', text, url }).catch(() => {});
