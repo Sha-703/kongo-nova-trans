@@ -3,7 +3,7 @@
    le cache prend le relais quand l'appareil est hors-ligne.
    Les appels à Supabase ne sont jamais mis en cache (données sensibles/temps réel). */
 
-const VERSION = 'kongo-nova-trans-v17';
+const VERSION = 'kongo-nova-trans-v18';
 const SHELL = [
   './',
   './index.html',

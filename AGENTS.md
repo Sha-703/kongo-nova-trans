@@ -141,7 +141,7 @@ C'est pourquoi `supabase/upgrade/` contient 10 fichiers séparés.
 
 - Rester cohérent avec le style existant (modules ES, noms en camelCase, UI en français).
 - **Toute modification d'un fichier client** → incrémenter `VERSION` dans `sw.js`
-  (actuellement `kongo-nova-trans-v17`), sinon une ancienne version peut rester en cache.
+  (actuellement `kongo-nova-trans-v18`), sinon une ancienne version peut rester en cache.
 - Ne jamais exposer la clé `service_role` côté client.
 - Les montants : toujours séparer FC et USD, jamais de conversion.
 - Tester sur mobile (responsive) et vérifier la console (aucune erreur).
@@ -179,8 +179,10 @@ C'est pourquoi `supabase/upgrade/` contient 10 fichiers séparés.
   **CRUD complet** : créer/modifier/supprimer un garage, gérer dépositaires, véhicules et
   mouvements, gérer la liste des superadmins. SQL : `supabase/superadmin/01…21`
   (à exécuter une fois dans Supabase).
-- Lien « Configuration Supabase » **retiré** de la page de connexion (l'écran reste
-  accessible par `#/setup` en secours).
+- Lien « Configuration Supabase » **retiré** de la page de connexion. La configuration
+  (URL + clé publique, schéma SQL, guide sécurité) est **regroupée dans la console
+  superadmin** (bouton **Système**) ; l'écran `#/setup` n'est plus accessible qu'au
+  superadmin une fois l'application configurée (il reste le secours au premier lancement).
 - **Durcissement sécurité** (voir §12) : codes d'accès **hachés**, sessions **7 jours**,
   bouton **« Déconnecter tous les appareils »**, **journal d'activité** dans Réglages,
   en-têtes **CSP + HSTS**. SQL : `supabase/upgrade-security/01…23`.

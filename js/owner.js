@@ -476,14 +476,13 @@ function renderFatal(app, error) {
       </div>
       <h1>Impossible de charger vos données</h1>
       <p class="muted small" style="margin:8px 0 16px;line-height:1.6">
-        Vérifiez votre connexion Internet et que le script SQL a bien été exécuté dans Supabase.
+        Vérifiez votre connexion Internet. Si le problème persiste, contactez le superadministrateur.
       </p>
       <div class="error-text" style="margin-bottom:16px;word-break:break-word">
         ${esc(mapSupabaseError(error, 'Erreur inconnue.'))}
       </div>
       <div class="col" style="gap:9px">
         <button class="btn btn-primary btn-block" id="fatal-retry">${icon('refresh', 17)} Réessayer</button>
-        <button class="btn btn-ghost btn-block" id="fatal-setup">Vérifier la configuration</button>
         <button class="btn btn-soft btn-block" id="fatal-logout">Se déconnecter</button>
       </div>
     </div>
@@ -491,9 +490,6 @@ function renderFatal(app, error) {
 
   app.querySelector('#fatal-retry').addEventListener('click', () => {
     window.dispatchEvent(new HashChangeEvent('hashchange'));
-  });
-  app.querySelector('#fatal-setup').addEventListener('click', () => {
-    location.hash = '#/setup';
   });
   app.querySelector('#fatal-logout').addEventListener('click', async () => {
     try { await db().auth.signOut(); } catch { /* noop */ }
@@ -1127,24 +1123,6 @@ function viewSettings() {
             </div>
             <button class="btn btn-soft btn-sm" data-act="install">${icon('download', 15)} Installer</button>
           </div>
-
-          <div class="settings-row">
-            <div>
-              <div class="sr-title">Configuration Supabase</div>
-              <div class="sr-sub">Adresse du projet et clé publique</div>
-            </div>
-            <a class="btn btn-soft btn-sm" href="#/setup">Ouvrir</a>
-          </div>
-
-          <div class="settings-row">
-            <div>
-              <div class="sr-title">Schéma de base de données</div>
-              <div class="sr-sub">Script SQL à exécuter dans Supabase</div>
-            </div>
-            <a class="btn btn-soft btn-sm" href="supabase/schema.sql" target="_blank" rel="noopener">
-              ${icon('external', 15)} Voir
-            </a>
-          </div>
         </div>
 
         <div>
@@ -1180,7 +1158,7 @@ function viewSettings() {
       </div>
       <hr class="divider" />
       <p class="tiny muted" style="line-height:1.6">
-        Kongo Nova Trans · version 1.0 · Données isolées par garage grâce aux règles de sécurité Supabase (RLS).
+        Kongo Nova Trans · version 1.0 · Vos données restent isolées par garage.
       </p>
     </section>
 
@@ -1255,7 +1233,7 @@ async function loadAudit() {
       ? rows.map(auditRowHtml).join('')
       : '<div class="hint">Aucune activité enregistrée pour le moment.</div>';
   } catch {
-    box.innerHTML = '<div class="hint">Journal indisponible. Exécutez les scripts <code>supabase/upgrade-security</code> dans Supabase.</div>';
+    box.innerHTML = '<div class="hint">Journal indisponible pour le moment.</div>';
   }
 }
 

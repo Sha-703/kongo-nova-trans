@@ -74,7 +74,22 @@ async function boot() {
   }
 
   if (path[0] === 'setup') {
-    renderSetup(app, { configured: true });
+    // Configuration du projet (URL + clé publique) : réservée au superadmin.
+    // Seule exception : aucune session possible (mauvaise configuration déjà
+    // enregistrée sur cet appareil) → écran de dépannage accessible.
+    let isAdmin = false;
+    if (session) {
+      try {
+        const { data } = await db().rpc('platform_is_admin');
+        isAdmin = Boolean(data);
+      } catch { /* fonction absente : accès refusé */ }
+    }
+    if (!session || isAdmin) {
+      renderSetup(app, { configured: true });
+      return;
+    }
+    toast('Configuration réservée au superadmin.', 'err');
+    location.hash = '#/dashboard';
     return;
   }
 

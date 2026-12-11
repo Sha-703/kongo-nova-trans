@@ -69,6 +69,8 @@ Ainsi, **tous les appareils** (patron comme dépositaires) fonctionnent sans éc
 
 L'application affiche un écran **Configuration Supabase** au premier lancement. La configuration est enregistrée dans le navigateur de l'appareil.
 
+Une fois l'application configurée, cet écran n'est plus accessible qu'au **superadmin** (bouton **Système** de la console). Les autres utilisateurs ne voient aucune option Supabase dans **Réglages**.
+
 Les liens de dépositaire générés embarquent automatiquement la configuration publique (`?c=…`) : un dépositaire qui n'a jamais ouvert l'application peut donc utiliser son lien directement.
 
 > Dans les deux cas, la clé `anon` est publique par conception. Ne mets jamais la clé `service_role` ici.
@@ -182,6 +184,8 @@ Réservé au propriétaire de l'application (pas au patron d'un garage).
 4. **Tout est modifiable** depuis la console : créer / modifier / supprimer un garage, ajouter /
    modifier / supprimer un dépositaire ou un véhicule, supprimer un dépôt ou une sortie, et
    gérer la liste des superadmins (bouton **Admins**).
+5. Le bouton **Système** regroupe la configuration Supabase (URL, clé publique, schéma SQL,
+   guide de sécurité) — c'est le **seul** endroit où elle est accessible.
 
 L'installation se fait une seule fois avec les scripts de [`supabase/superadmin/`](supabase/superadmin/)
 (voir le guide `README.md` de ce dossier). Tant qu'ils ne sont pas exécutés, `#/superadmin`

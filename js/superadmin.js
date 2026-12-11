@@ -6,8 +6,10 @@
 import { db } from './db.js';
 import {
   icon, brandMark, esc, toast, money, fmtNumber, fmtDate, fmtDateTime,
-  timeAgo, openModal, confirmDialog, mapSupabaseError, parseAmount, randomCode
+  timeAgo, openModal, confirmDialog, mapSupabaseError, parseAmount, randomCode,
+  copyText
 } from './ui.js';
+import { getConfig } from './config.js';
 
 let ctx = null;
 
@@ -279,6 +281,7 @@ function paint() {
         <span class="badge gold" title="Compte administrateur">${icon('shield', 13)} ${esc(adminEmail)}</span>
         <button class="btn btn-primary btn-sm" data-new-tenant>${icon('plus', 16)} Nouveau garage</button>
         <button class="btn btn-soft btn-sm" data-admins>${icon('shield', 16)} Admins</button>
+        <button class="btn btn-soft btn-sm" data-system>${icon('settings', 16)} Système</button>
         <button class="btn btn-soft btn-sm" data-refresh>${icon('refresh', 16)} Rafraîchir</button>
         <button class="btn btn-ghost btn-sm" data-logout>${icon('logout', 16)} Quitter</button>
       </div>
@@ -312,6 +315,7 @@ function paint() {
   app.querySelector('[data-refresh]')?.addEventListener('click', () => loadOverview());
   app.querySelector('[data-new-tenant]')?.addEventListener('click', () => openTenantForm(null));
   app.querySelector('[data-admins]')?.addEventListener('click', () => openAdmins());
+  app.querySelector('[data-system]')?.addEventListener('click', () => openSystem());
   app.querySelector('[data-logout]')?.addEventListener('click', async () => {
     try { await db().auth.signOut(); } catch { /* noop */ }
     toast('Déconnecté.');
@@ -941,6 +945,68 @@ async function deleteMovement(tenantId, movement) {
   } catch (error) {
     toast(mapSupabaseError(error, 'Suppression impossible.'), 'err');
   }
+}
+
+/* --------------------------------------------------------------------------
+   Modal : système (configuration Supabase — superadmin uniquement)
+   -------------------------------------------------------------------------- */
+
+function openSystem() {
+  const cfg = getConfig();
+  const url = cfg.url || '—';
+  const key = cfg.anonKey || '';
+  const masked = key
+    ? `${key.slice(0, 12)}…${key.slice(-4)} (${key.length} caractères)`
+    : '—';
+
+  openModal({
+    title: 'Système',
+    subtitle: 'Configuration de la plateforme',
+    body: `
+      <div class="share-box">
+        <div>
+          <div class="label" style="margin-bottom:6px">Adresse du projet (Project URL)</div>
+          <div class="share-link">${esc(url)}</div>
+        </div>
+        <div>
+          <div class="label" style="margin-bottom:6px">Clé publique (anon)</div>
+          <div class="share-link">${esc(masked)}</div>
+        </div>
+        <div class="copy-row">
+          <button class="btn btn-ghost btn-sm" data-copy="url">${icon('copy', 15)} Copier l’URL</button>
+          <button class="btn btn-ghost btn-sm" data-copy="key">${icon('key', 15)} Copier la clé</button>
+        </div>
+      </div>
+      <p class="hint">
+        Cette configuration est réservée à la console superadmin. La clé
+        <code>service_role</code> ne doit jamais être utilisée dans l’application.
+      </p>
+      <div class="col" style="gap:8px">
+        <button class="btn btn-soft btn-block" data-open-setup>
+          ${icon('settings', 16)} Modifier la configuration
+        </button>
+        <a class="btn btn-ghost btn-block" href="supabase/schema.sql" target="_blank" rel="noopener">
+          ${icon('external', 16)} Schéma de base de données
+        </a>
+        <a class="btn btn-ghost btn-block" href="supabase/upgrade-security/README.md" target="_blank" rel="noopener">
+          ${icon('shield', 16)} Guide de sécurité
+        </a>
+      </div>`,
+    onMount: (el, close) => {
+      el.querySelector('[data-copy="url"]').addEventListener('click', async () => {
+        const ok = await copyText(url);
+        toast(ok ? 'URL copiée.' : 'Copie impossible.', ok ? 'ok' : 'err');
+      });
+      el.querySelector('[data-copy="key"]').addEventListener('click', async () => {
+        const ok = await copyText(key);
+        toast(ok ? 'Clé copiée.' : 'Copie impossible.', ok ? 'ok' : 'err');
+      });
+      el.querySelector('[data-open-setup]').addEventListener('click', () => {
+        close();
+        location.hash = '#/setup';
+      });
+    }
+  });
 }
 
 /* --------------------------------------------------------------------------
