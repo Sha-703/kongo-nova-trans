@@ -54,12 +54,26 @@ async function boot() {
     return;
   }
 
-  // ✅ NOUVEAU : Vérifier l'accès dépositaire (#/join/TOKEN) juste après config.
-  // Cela fonctionne même si le hash a été perdu lors de l'installation PWA
-  // (écran d'accueil), permettant au dépositaire d'accéder directement à son espace.
+  // ── 1. Détecter l'accès dépositaire puisée dans le hash de l'URL
+  //    (format classique : #/join/TOKEN). Ce chemin est aussi ré-exécuté plus
+  //    tard dans boot() ; le conserver ici évite tout double-traitement.
   if (path[0] === 'join' && path[1]) {
     await renderDepositorApp(app, path[1]);
     return;
+  }
+
+  // ── 2. ⭐ NOUVEAU : Détecter l'accès dépositarypuisée dans les query params
+  //    (format alternatif : ?join=TOKEN). Utile si le hash « #/join/TOKEN »
+  //    a été effacé lors de l'installation PWA depuis l'écran d'accueil.
+  const joinFromQuery = query.get('join');
+  if (joinFromQuery && path[0] !== 'join') {
+    // Forcer le chemin hash pour que la suite du boot() le traite normalement
+    history.replaceState(null, '', `${location.pathname}${location.search}#/join/${joinFromQuery}`);
+    ({ path } = parseHash());
+    if (path[0] === 'join' && path[1]) {
+      await renderDepositorApp(app, path[1]);
+      return;
+    }
   }
 
   let session = null;
