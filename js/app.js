@@ -76,6 +76,32 @@ async function boot() {
     }
   }
 
+  // ── 3. Chemin propre /depositaire (sans hash)
+  // Format : https://kongo-nova-trans.netlify.app/depositaire
+  if (path[0] === 'depositaire') {
+    app.innerHTML = `
+      <div class="setup-screen">
+        <div class="setup-card">
+          <div class="setup-brand">
+            ${brandMark(46)}
+            <div class="brand-name">Kongo Nova Trans<small>Espace dépositaire</small></div>
+          </div>
+          <h1>Accès dépositaire</h1>
+          <p>Bienvenue ! Pour accéder à votre espace dépositaire personnel,</p>
+          <p>veuillez utiliser l'un de ces formats de lien :</p>
+          <ul>
+            <li>• <code>https://kongo-nova-trans.netlify.app/#/join/TOKEN</code></li>
+            <li>• <code>https://kongo-nova-trans.netlify.app/?join=TOKEN</code></li>
+          </ul>
+          <p>Votre token est personnel et vous a été communiqué par votre patron.</p>
+          <p class="small muted">Le chemin /deposataire est un raccourci générique.<br>
+          Pour un accès direct, utilisez le lien avec votre token unique.</p>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
   let session = null;
   try {
     const { data } = await db().auth.getSession();
