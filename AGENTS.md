@@ -16,6 +16,7 @@
 - **Utilisateurs** :
   - **Patron** : compte email + mot de passe → gère garage, dépositaires, véhicules, dépôts, sorties.
   - **Dépositaire** : pas de compte email → ouvre un **lien personnel** `#/join/<token>` + **code à 4–6 chiffres**.
+  - ✅ **Après PWA install** : si le depositaire ajoute l'app à l'écran d'accueil, le lien `#/join/TOKEN` est maintenant détecté automatiquement au démarrage (voir fix dans `js/app.js`) → il accède directement à son espace sans écran de connexion principal.
 - **Devises** : **FC** et **USD**, totaux séparés (aucune conversion).
 - **Temps réel** : les dépôts/sorties apparaissent en direct chez le patron (Supabase Realtime).
 - **Interface & messages** : en français.
@@ -228,6 +229,9 @@ C'est pourquoi `supabase/upgrade/` contient 10 fichiers séparés.
 - **PWABuilder** : l'erreur « Couldn't find a suitable base image » (Windows) est un bug
   côté PWABuilder (service DNS/image), pas le manifeste ; ne pas modifier les icônes.
   Pour un APK Android, choisir la cible **Android**, pas Windows.
+- **Accès dépositaire depuis PWA** : correction du `boot()` pour détecter `#/join/TOKEN`
+  juste après la config Supabase, permettant l'accès directement à l'espace dépositaire
+  même après installation sur l'écran d'accueil. `js/app.js` → `sw.js` → `kongo-nova-trans-v21`.
 - Dossier local unique : `C:\Users\Admin\Documents\Default Project\Kongo Nova Trans`.
 - Dépôt GitHub suivi : `main` (dernier commit : voir `git log -1`).
 - **Confirmation email Supabase : désactivée** (pour les tests ; à réactiver avant prod réelle).
@@ -296,6 +300,7 @@ Préparé pour PWABuilder (guide complet : `PWABUILDER.md`).
 | Netlify : « Page not found » | Publish directory doit être `.`. |
 | APK avec barre d'adresse | `assetlinks.json` absent/incorrect, mauvais `package_name` ou empreinte SHA-256. Voir `PWABUILDER.md`. |
 | Le lien dépositaire ouvre la configuration | Lien ancien : régénérer le lien (il embarque `?c=`). |
+| Après PWA install (écran d'accueil) | L'utilisateur voit l'écran de connexion au lieu de son espace dépositaire. | Le hash `#/join/TOKEN` est perdu lors de l'installation. | ✅ **Corrigé** : le `boot()` vérifie maintenant `#/join/TOKEN` juste après la config Supabase (modif `js/app.js` fin 12/2026). Regénérer le lien si nécessaire. |
 | Supabase gratuit en pause | Rouvrir le tableau de bord Supabase (pause après ~7 j d'inactivité). |
 | Ctrl + Espace n'ouvre rien | Être sur `#/login` ou `#/signup` ; sinon ouvrir directement `#/superadmin`. |
 | Superadmin : « Accès refusé » | Exécuter `supabase/superadmin/01…21` puis ajouter l'email dans `platform_admins` (fichier 08). |
