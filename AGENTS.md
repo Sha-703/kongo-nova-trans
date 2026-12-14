@@ -16,7 +16,7 @@
 - **Utilisateurs** :
   - **Patron** : compte email + mot de passe → gère garage, dépositaires, véhicules, dépôts, sorties.
   - **Dépositaire** : pas de compte email → ouvre un **lien personnel** `#/join/<token>` + **code à 4–6 chiffres**.
-  - ✅ **Après PWA install** : si le depositaire ajoute l'app à l'écran d'accueil, le lien `#/join/TOKEN` est maintenant détecté automatiquement au démarrage (voir fix dans `js/app.js`) → il accède directement à son espace sans écran de connexion principal.
+  - ✅ **Après PWA install** : si le dépositaire ajoute l'app à l'écran d'accueil, le lien `#/join/TOKEN` est maintenant détecté automatiquement au démarrage (voir fix dans `js/app.js`, version v21) → il accède directement à son espace sans écran de connexion principal. Pas besoin de recoder ni de recréer le lien si celui-ci existait avant la correction.
 - **Devises** : **FC** et **USD**, totaux séparés (aucune conversion).
 - **Temps réel** : les dépôts/sorties apparaissent en direct chez le patron (Supabase Realtime).
 - **Interface & messages** : en français.
@@ -206,6 +206,9 @@ C'est pourquoi `supabase/upgrade/` contient 10 fichiers séparés.
   véhicule ; préselection automatique dans les dépôts/sorties ; voiture affichée sur
   les cartes et dans la console superadmin. Migration à exécuter :
   `supabase/upgrade-vehicle-link/01…15` (une instruction par fichier).
+- **Accès dépositaire depuis PWA** : avec la version v21, si le dépositaire ajoute
+  l'application à l'écran d'accueil, il accède directement à son espace via le lien
+  `#/join/TOKEN` sans voir l'écran de connexion principal. Voir fix dans `js/app.js`.
 - **Mobile-first** : barre de navigation fixe en bas sur ordinateur et mobile,
   sidebar retirée, contenu centré (760 px max), déconnexion dans la barre du haut.
 
