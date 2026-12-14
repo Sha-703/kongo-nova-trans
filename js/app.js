@@ -54,6 +54,14 @@ async function boot() {
     return;
   }
 
+  // ✅ NOUVEAU : Vérifier l'accès dépositaire (#/join/TOKEN) juste après config.
+  // Cela fonctionne même si le hash a été perdu lors de l'installation PWA
+  // (écran d'accueil), permettant au dépositaire d'accéder directement à son espace.
+  if (path[0] === 'join' && path[1]) {
+    await renderDepositorApp(app, path[1]);
+    return;
+  }
+
   let session = null;
   try {
     const { data } = await db().auth.getSession();
@@ -94,12 +102,7 @@ async function boot() {
     return;
   }
 
-  if (path[0] === 'join' && path[1]) {
-    await renderDepositorApp(app, path[1]);
-    return;
-  }
-
-  // Console plateforme : accessible avant la vérification du garage, car un
+// Console plateforme : accessible avant la vérification du garage, car un
   // superadmin n'a pas forcément de tenant. Les droits sont contrôlés par RPC.
   if (path[0] === 'superadmin') {
     await renderSuperAdmin(app, session);
