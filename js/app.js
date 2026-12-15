@@ -76,29 +76,74 @@ async function boot() {
     }
   }
 
-  // ── 3. Chemin propre /depositaire (sans hash)
-  // Format : https://kongo-nova-trans.netlify.app/depositaire
+  // ── 3. Chemin dédié /deposatoire (page de connexion)
+  // URL : https://kongo-nova-trans.netlify.app/depositaire
+  // Affiche une page de connexion où l'on entre son token UUID + code
+  // Après validation, redirige vers #/join/TOKEN pour accéder à l'espace privé
   if (path[0] === 'depositaire') {
     app.innerHTML = `
       <div class="setup-screen">
         <div class="setup-card">
           <div class="setup-brand">
             ${brandMark(46)}
-            <div class="brand-name">Kongo Nova Trans<small>Espace dépositaire</small></div>
+            <div class="brand-name">Kongo Nova Trans<small>Connexion dépositaire</small></div>
           </div>
-          <h1>Accès dépositaire</h1>
-          <p>Bienvenue ! Pour accéder à votre espace dépositaire personnel,</p>
-          <p>veuillez utiliser l'un de ces formats de lien :</p>
-          <ul>
-            <li>• <code>https://kongo-nova-trans.netlify.app/#/join/TOKEN</code></li>
-            <li>• <code>https://kongo-nova-trans.netlify.app/?join=TOKEN</code></li>
-          </ul>
-          <p>Votre token est personnel et vous a été communiqué par votre patron.</p>
-          <p class="small muted">Le chemin /deposataire est un raccourci générique.<br>
-          Pour un accès direct, utilisez le lien avec votre token unique.</p>
+          <h1>Espace dépositaire</h1>
+          <p>Veuillez entrer vos identifiants d'accès</p>
+          
+          <form id="depo-login-form" class="form-grid" novalidate>
+            <div class="field">
+              <label for="depo-token">Token UUID</label>
+              <input class="input" id="depo-token" type="text" placeholder="a1b2c3d4-e5f6-7a89-ab-cd-e1f2a3b4c5d7" required />
+            </div>
+            <div class="field">
+              <label for="depo-code">Code à 4-6 chiffres</label>
+              <input class="input" id="depo-code" type="password" placeholder="123456" inputmode="numeric" maxlength="6" required />
+            </div>
+            <div class="error-text hidden" id="depo-error"></div>
+            <button class="btn btn-primary btn-block" type="submit">
+              Se connecter
+            </button>
+          </form>
+          
+          <div class="auth-switch">
+            <p>Pas de code ? <a href="#/login">Connectez-vous en tant que patron</a></p>
+          </div>
         </div>
       </div>
     `;
+    
+    // Gestionnaire de connexion au formulaire
+    const form = document.getElementById('depo-login-form');
+    const errorBox = document.getElementById('depo-error');
+    
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const token = document.getElementById('depo-token').value.trim();
+      const code = document.getElementById('depo-code').value.trim();
+      
+      // Validation du format du token (UUID)
+      if (!token || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(token)) {
+        errorBox.textContent = 'Format de token invalide. Doit être un UUID (ex: a1b2c3d4-e5f6-7a89-ab-cd-e1f2a3b4c5d7)';
+        errorBox.classList.remove('hidden');
+        return;
+      }
+      
+      // Masquer l'erreur
+      errorBox.classList.add('hidden');
+      
+      // Rediriger vers l'espace dépositaire avec le token fourni
+      // Cela déclenchera l'événement hashchange, qui rappellera boot()
+      // et détectera #/join/TOKEN pour ouvrir l'espace
+      const cleanToken = token.replace(/\s+/g, '');
+      history.replaceState(null, '', `${location.pathname}${location.search}#/join/${cleanToken}`);
+      
+      // Petit délai pour que l'événement hashchange se déclenche
+      setTimeout(() => {
+        location.hash = `#/join/${cleanToken}`;
+      }, 100);
+    });
+    
     return;
   }
 
