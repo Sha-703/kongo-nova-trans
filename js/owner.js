@@ -4,7 +4,7 @@ import { db } from './db.js';
 import {
   icon, brandMark, esc, money, moneyHtml, fmtNumber, initials, fmtDate,
   fmtDateTime, dayLabel, timeAgo, toast, openModal, closeModal, confirmDialog,
-  copyText, joinUrl, shareLink, parseAmount, downloadCsv, mapSupabaseError,
+  copyText, depositorLoginUrl, shareLink, parseAmount, downloadCsv, mapSupabaseError,
   randomCode, deburr, loadingScreen, skeletonList, setBusy
 } from './ui.js';
 
@@ -685,7 +685,7 @@ function viewDashboard() {
     </button>
     <button class="action-card" data-act="depositor-new">
       <span class="action-ico blue">${icon('userPlus', 20)}</span>
-      <span><span class="action-title">Nouveau dépositaire</span><span class="action-sub">Créer un lien + un code</span></span>
+      <span><span class="action-title">Nouveau dépositaire</span><span class="action-sub">Créer un identifiant + un code</span></span>
     </button>
     <button class="action-card" data-act="vehicle-new">
       <span class="action-ico green">${icon('car', 20)}</span>
@@ -805,7 +805,7 @@ function viewDepositors() {
   <div class="page-head">
     <div>
       <h1>Dépositaires</h1>
-      <div class="ph-sub">${S.depositors.length} personne(s) · ${active} active(s) · chacun a son lien et son code</div>
+      <div class="ph-sub">${S.depositors.length} personne(s) · ${active} active(s) · chacun a son identifiant et son code</div>
     </div>
     <div class="ph-actions">
       <button class="btn btn-primary" data-act="depositor-new">
@@ -820,8 +820,8 @@ function viewDepositors() {
         <div class="empty-ico">${icon('users', 24)}</div>
         <h3>Aucun dépositaire</h3>
         <p class="small" style="max-width:380px;margin:4px auto 0">
-          Un dépositaire est une personne qui encaisse pour vous. Créez-la, puis partagez son lien personnel
-          et son code d’accès.
+          Un dépositaire est une personne qui encaisse pour vous. Créez-la, puis partagez son identifiant
+          et son code d’accès avec le lien de connexion.
         </p>
         <button class="btn btn-primary" data-act="depositor-new" style="margin-top:16px">
           ${icon('userPlus', 16)} Créer le premier dépositaire
@@ -862,7 +862,7 @@ function personCard(d) {
 
     <div class="code-strip">
       <span class="code-pill">${icon('lock', 14)} Code protégé</span>
-      <button class="icon-btn" data-act="depositor-copy-link" data-id="${d.id}" title="Copier le lien" aria-label="Copier le lien">${icon('share', 16)}</button>
+      <button class="icon-btn" data-act="depositor-copy-link" data-id="${d.id}" title="Copier le lien de connexion" aria-label="Copier le lien de connexion">${icon('share', 16)}</button>
       <div class="spacer"></div>
       <button class="icon-btn" data-act="depositor-edit" data-id="${d.id}" title="Modifier" aria-label="Modifier">${icon('edit', 16)}</button>
       <button class="icon-btn" data-act="depositor-regen" data-id="${d.id}" title="Nouveau code" aria-label="Générer un nouveau code">${icon('refresh', 16)}</button>
@@ -871,7 +871,7 @@ function personCard(d) {
 
     <div class="person-actions">
       <button class="btn btn-accent btn-sm" data-act="depositor-share" data-id="${d.id}">
-        ${icon('share', 15)} Envoyer le lien
+        ${icon('share', 15)} Envoyer les identifiants
       </button>
       <button class="btn btn-soft btn-sm" data-act="depositor-toggle" data-id="${d.id}">
         ${d.active ? 'Désactiver' : 'Réactiver'}
@@ -1180,9 +1180,9 @@ function viewSettings() {
     <section class="card settings-card">
       <h3>${icon('info', 18)} Comment ça marche</h3>
       <p class="small muted" style="line-height:1.65">
-        Chaque dépositaire possède un lien personnel et un code à 4–6 chiffres.
-        Il ouvre le lien, saisit le code, puis enregistre ses dépôts.
-        Vous voyez tout arriver ici en direct, en FC comme en USD.
+        Chaque dépositaire possède un identifiant et un code à 4–6 chiffres.
+        Il ouvre la page de connexion dépositaire, saisit ses identifiants, puis accède à son espace
+        pour enregistrer ses dépôts et ses sorties. Vous voyez tout arriver ici en direct, en FC comme en USD.
       </p>
       <hr class="divider" />
       <div class="col" style="gap:12px">
@@ -1192,7 +1192,7 @@ function viewSettings() {
         </div>
         <div class="row" style="align-items:flex-start">
           <span class="action-ico gold">${icon('share', 17)}</span>
-          <div><div class="action-title">2. Partagez son lien</div><div class="action-sub">WhatsApp, SMS ou copier-coller.</div></div>
+          <div><div class="action-title">2. Partagez ses identifiants</div><div class="action-sub">Lien + identifiant + code, par WhatsApp ou SMS.</div></div>
         </div>
         <div class="row" style="align-items:flex-start">
           <span class="action-ico green">${icon('trend', 17)}</span>
@@ -1320,7 +1320,7 @@ async function onAppClick(event) {
       case 'depositor-copy-link': {
         const dep = findDepositor(id);
         if (dep) {
-          const ok = await copyText(joinUrl(dep.token));
+          const ok = await copyText(depositorLoginUrl());
           toast(ok ? 'Lien copié.' : 'Copie impossible.', ok ? 'ok' : 'err');
         }
         break;
@@ -1717,7 +1717,7 @@ function openDepositorModal(dep = null) {
 
   const modal = openModal({
     title: editing ? 'Modifier le dépositaire' : 'Nouveau dépositaire',
-    subtitle: editing ? dep.name : 'Il recevra un lien personnel et un code',
+    subtitle: editing ? dep.name : 'Il recevra un identifiant et un code',
     body: `
       <form id="depositor-form" class="form-grid" novalidate>
         <div class="field">
@@ -1754,7 +1754,7 @@ function openDepositorModal(dep = null) {
           </div>
           <span class="hint">${editing
             ? 'Laissez vide pour conserver le code actuel. Un nouveau code déconnecte les appareils du dépositaire.'
-            : 'Le dépositaire saisit ce code après avoir ouvert son lien. Il ne sera plus réaffichable ensuite.'}</span>
+            : 'Le dépositaire saisit ce code avec son identifiant sur la page de connexion. Il ne sera plus réaffichable ensuite.'}</span>
         </div>
 
         <div class="error-text hidden" id="nd-error"></div>
@@ -1846,26 +1846,32 @@ function openDepositorModal(dep = null) {
    -------------------------------------------------------------------------- */
 
 function openShareModal(dep) {
-  const url = joinUrl(dep.token);
+  const url = depositorLoginUrl();
+  const ident = String(dep.token || '');
   const code = /^[0-9]{4,6}$/.test(String(dep.access_code || '')) ? String(dep.access_code) : '';
-  const message = `Bonjour ${dep.name}, voici votre espace Kongo Nova Trans.${code ? ` Code d’accès : ${code}.` : ''}`;
+  const message = `Bonjour ${dep.name}, voici vos identifiants Kongo Nova Trans.\nIdentifiant : ${ident}${code ? `\nCode d’accès : ${code}` : ''}\nOuvrez le lien pour accéder à votre espace.`;
 
   openModal({
-    title: 'Lien du dépositaire',
+    title: 'Identifiants du dépositaire',
     subtitle: dep.name,
     body: `
       <div class="share-box">
+        <div>
+          <div class="label" style="margin-bottom:6px">Lien de connexion</div>
+          <div class="share-link" id="share-url">${esc(url)}</div>
+        </div>
+        <div>
+          <div class="label" style="margin-bottom:6px">Identifiant</div>
+          <div class="share-link" id="share-ident">${esc(ident)}</div>
+        </div>
         ${code ? `<div class="share-code">
           <span class="label">Code d’accès</span>
           <span class="big-code">${esc(code)}</span>
         </div>` : ''}
-        <div>
-          <div class="label" style="margin-bottom:6px">Lien personnel</div>
-          <div class="share-link" id="share-url">${esc(url)}</div>
-        </div>
         <div class="copy-row">
-          ${code ? `<button class="btn btn-ghost btn-sm" data-copy="code">${icon('key', 15)} Copier le code</button>` : ''}
           <button class="btn btn-ghost btn-sm" data-copy="link">${icon('copy', 15)} Copier le lien</button>
+          <button class="btn btn-ghost btn-sm" data-copy="ident">${icon('copy', 15)} Copier l’identifiant</button>
+          ${code ? `<button class="btn btn-ghost btn-sm" data-copy="code">${icon('key', 15)} Copier le code</button>` : ''}
         </div>
       </div>
       <button class="btn btn-accent btn-block" data-share>
@@ -1873,7 +1879,7 @@ function openShareModal(dep) {
       </button>
       <p class="hint">
         ${code
-          ? 'Le dépositaire ouvre ce lien, saisit le code, puis enregistre ses dépôts. Vous les voyez arriver ici en direct.'
+          ? 'Le dépositaire ouvre le lien de connexion, saisit son identifiant et son code, puis accède à son espace. Vous voyez ses mouvements arriver ici en direct.'
           : 'Le code a été communiqué à la création et n’est plus affichable. Utilisez « Nouveau code » sur sa carte pour en générer un autre.'}
       </p>`,
     onMount: (el) => {
@@ -1884,6 +1890,10 @@ function openShareModal(dep) {
           toast(ok ? 'Code copié.' : 'Copie impossible.', ok ? 'ok' : 'err');
         });
       }
+      el.querySelector('[data-copy="ident"]').addEventListener('click', async () => {
+        const ok = await copyText(ident);
+        toast(ok ? 'Identifiant copié.' : 'Copie impossible.', ok ? 'ok' : 'err');
+      });
       el.querySelector('[data-copy="link"]').addEventListener('click', async () => {
         const ok = await copyText(url);
         toast(ok ? 'Lien copié.' : 'Copie impossible.', ok ? 'ok' : 'err');
@@ -1994,7 +2004,7 @@ async function regenerateCode(dep) {
   if (!dep) return;
   const ok = await confirmDialog({
     title: 'Générer un nouveau code ?',
-    message: `L’ancien code de ${dep.name} ne fonctionnera plus et ses sessions seront déconnectées. Le lien reste le même.`,
+    message: `L’ancien code de ${dep.name} ne fonctionnera plus et ses sessions seront déconnectées. L’identifiant reste le même.`,
     confirmLabel: 'Générer un code'
   });
   if (!ok) return;

@@ -442,6 +442,16 @@ export function joinUrl(token) {
   return packed ? `${base}?c=${packed}` : base;
 }
 
+/* Lien vers la page de connexion dépositaire (identifiant + code). Embarque
+   la configuration publique pour fonctionner sur un appareil neuf. */
+export function depositorLoginUrl() {
+  const base = `${appBaseUrl()}#/depositaire`;
+  const config = getConfig();
+  if (!config.url || !config.anonKey) return base;
+  const packed = encodeConfigParam(config);
+  return packed ? `${base}?c=${packed}` : base;
+}
+
 export function debounce(fn, delay = 250) {
   let t;
   return (...args) => {

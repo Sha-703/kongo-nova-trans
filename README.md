@@ -71,7 +71,7 @@ L'application affiche un écran **Configuration Supabase** au premier lancement.
 
 Une fois l'application configurée, cet écran n'est plus accessible qu'au **superadmin** (bouton **Système** de la console). Les autres utilisateurs ne voient aucune option Supabase dans **Réglages**.
 
-Les liens de dépositaire générés embarquent automatiquement la configuration publique (`?c=…`) : un dépositaire qui n'a jamais ouvert l'application peut donc utiliser son lien directement.
+Les liens de connexion dépositaire générés embarquent automatiquement la configuration publique (`?c=…`) : un dépositaire qui n'a jamais ouvert l'application peut donc se connecter directement.
 
 > Dans les deux cas, la clé `anon` est publique par conception. Ne mets jamais la clé `service_role` ici.
 
@@ -93,8 +93,8 @@ Puis ouvre **http://localhost:5173**.
 ### Scénario de test complet
 
 1. Crée un compte patron, puis un garage (nom + devise).
-2. Ajoute un dépositaire → copie son lien et son code.
-3. Ouvre le lien dans une fenêtre de navigation privée (ou sur un téléphone) → saisis le code.
+2. Ajoute un dépositaire → récupère **lien de connexion + identifiant + code** (modale « Identifiants du dépositaire »).
+3. Ouvre le lien dans une fenêtre de navigation privée (ou sur un téléphone) → saisis l'identifiant puis le code.
 4. Enregistre un dépôt : il doit apparaître **immédiatement** sur le tableau de bord du patron.
 5. Enregistre une **sortie** avec description : elle doit apparaître immédiatement, et le **solde** diminuer.
 6. Depuis le patron, crée aussi un dépôt et une sortie (avec ou sans dépositaire).
@@ -132,7 +132,7 @@ Les fichiers sensibles au cache (`sw.js`, `index.html`, manifeste) sont servis e
 - **Cloudflare Pages** : upload direct ou dépôt Git.
 - **GitHub Pages** : pousser les fichiers dans un dépôt, activer Pages. HTTPS inclus.
 
-Le routage utilise le `#` (`#/dashboard`, `#/join/…`) : **aucune règle de réécriture** n'est nécessaire.
+Le routage utilise le `#` (`#/dashboard`, `#/depositaire`, `#/join/…`) : **aucune règle de réécriture** n'est nécessaire.
 
 ### Mettre à jour le site
 
@@ -156,7 +156,7 @@ L'application s'ouvre alors en plein écran, comme une application native. Le mo
 
 1. **Créer un compte** (email + mot de passe).
 2. **Créer le garage** : nom + devise par défaut (USD ou FC).
-3. **Dépositaires** : « Nouveau dépositaire » → nom, téléphone, code → partage du lien via WhatsApp.
+3. **Dépositaires** : « Nouveau dépositaire » → nom, téléphone, code → partage du **lien + identifiant + code** via WhatsApp.
 4. **Véhicules** : plaque, modèle, statut, tarif journalier.
 5. **Tableau de bord** : dépôts, sorties, solde et mouvements du jour, derniers mouvements, top collecteurs.
 6. **Historique** : recherche, filtres (type, devise, période), export CSV.
@@ -165,8 +165,8 @@ L'application s'ouvre alors en plein écran, comme une application native. Le mo
 
 ### Dépositaire
 
-1. Ouvre le lien reçu.
-2. Saisit son code d'accès.
+1. Ouvre le lien de connexion reçu (`#/depositaire`).
+2. Saisit son **identifiant** puis son **code d'accès** à 4–6 chiffres → il est dirigé vers son espace personnel.
 3. Choisit **Dépôt** ou **Sortie** :
    - dépôt : montant, devise (USD ou FC), véhicule et note facultatifs ;
    - sortie : montant, devise, **description obligatoire**, véhicule facultatif.

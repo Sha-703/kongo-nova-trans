@@ -1378,8 +1378,8 @@ button, input, select, textarea {
   letter-spacing: 0.3em;
   color: var(--gold-ink);
 }
-.copy-row { display: flex; gap: 8px; }
-.copy-row .btn { flex: 1; }
+.copy-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.copy-row .btn { flex: 1 1 130px; }
 
 .toast-root {
   position: fixed;

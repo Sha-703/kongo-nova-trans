@@ -204,6 +204,120 @@ function renderCode(app, token, notice = '') {
 }
 
 /* --------------------------------------------------------------------------
+   Écran : page de connexion unique (#/depositaire)
+   Le dépositaire saisit son identifiant (token) et son code ; la vérification
+   est faite par depositor_login avant d'ouvrir son espace personnel.
+   -------------------------------------------------------------------------- */
+
+export function renderDepositorLogin(app, notice = '') {
+  app.innerHTML = `
+  <div class="code-screen">
+    <div class="code-card">
+      <div class="brand" style="margin-bottom:22px">
+        ${brandMark(42)}
+        <div class="brand-name">Kongo Nova Trans<small>Espace dépositaire</small></div>
+      </div>
+
+      <div class="action-ico gold" style="width:46px;height:46px;border-radius:13px;margin-bottom:14px">
+        ${icon('lock', 22)}
+      </div>
+
+      <h1 style="font-size:22px">Connexion dépositaire</h1>
+      <p class="muted small" style="margin:6px 0 20px;line-height:1.6">
+        Saisissez l’identifiant et le code d’accès qui vous ont été transmis par votre patron.
+      </p>
+
+      ${notice ? `<div class="badge blue" style="height:auto;padding:9px 12px;font-size:12.5px;line-height:1.5;margin-bottom:16px;white-space:normal">
+        ${icon('info', 15)} <span>${esc(notice)}</span></div>` : ''}
+
+      <form id="depo-login-form" class="form-grid" novalidate>
+        <div class="field">
+          <label for="depo-ident">Identifiant dépositaire</label>
+          <input class="input" id="depo-ident" type="text" autocomplete="username"
+                 spellcheck="false" autocapitalize="off" required
+                 placeholder="Collez votre identifiant"
+                 style="font-family:ui-monospace,Consolas,monospace;font-size:12.5px" />
+          <span class="hint">L’identifiant figure dans le message envoyé par votre patron.</span>
+        </div>
+
+        <div class="field">
+          <label for="depo-login-code">Code d’accès (4 à 6 chiffres)</label>
+          <input class="input" id="depo-login-code" type="password" inputmode="numeric"
+                 maxlength="6" autocomplete="current-password" placeholder="••••" required />
+        </div>
+
+        <div class="error-text hidden" id="depo-login-error"></div>
+
+        <button class="btn btn-primary btn-lg btn-block" type="submit">
+          Se connecter ${icon('chevronRight', 18)}
+        </button>
+      </form>
+
+      <div class="auth-switch">
+        <p>Vous êtes le patron ? <a href="#/login">Espace patron</a></p>
+      </div>
+    </div>
+  </div>`;
+
+  const form = app.querySelector('#depo-login-form');
+  const identInput = app.querySelector('#depo-ident');
+  const codeInput = app.querySelector('#depo-login-code');
+  const errorBox = app.querySelector('#depo-login-error');
+  const submit = form.querySelector('button[type="submit"]');
+
+  codeInput.addEventListener('input', () => {
+    codeInput.value = codeInput.value.replace(/\D/g, '').slice(0, 6);
+  });
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    errorBox.classList.add('hidden');
+
+    const token = identInput.value.trim();
+    const code = codeInput.value.trim();
+
+    if (!UUID_RE.test(token)) {
+      errorBox.textContent = 'Identifiant invalide. Vérifiez celui indiqué dans le message de votre patron.';
+      errorBox.classList.remove('hidden');
+      identInput.select();
+      return;
+    }
+    if (!/^[0-9]{4,6}$/.test(code)) {
+      errorBox.textContent = 'Le code doit contenir 4 à 6 chiffres.';
+      errorBox.classList.remove('hidden');
+      codeInput.select();
+      return;
+    }
+
+    const restore = setBusy(submit, 'Connexion…');
+
+    try {
+      const { data, error } = await db().rpc('depositor_login', {
+        p_token: token,
+        p_code: code
+      });
+      if (error) throw error;
+      if (!data || !data.session) throw new Error('Connexion impossible.');
+
+      localStorage.setItem(sessionKey(token), data.session);
+      const target = `#/join/${token}`;
+      if (location.hash === target) {
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+      } else {
+        location.hash = target;
+      }
+    } catch (error) {
+      errorBox.textContent = mapSupabaseError(error, 'Connexion impossible.');
+      errorBox.classList.remove('hidden');
+      restore();
+      codeInput.select();
+    }
+  });
+
+  setTimeout(() => identInput.focus(), 80);
+}
+
+/* --------------------------------------------------------------------------
    Écran : espace personnel
    -------------------------------------------------------------------------- */
 

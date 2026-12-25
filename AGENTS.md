@@ -15,8 +15,8 @@
 - **Application** : PWA multi-tenant **Kongo Nova Trans** de gestion de dépôts et de véhicules.
 - **Utilisateurs** :
   - **Patron** : compte email + mot de passe → gère garage, dépositaires, véhicules, dépôts, sorties.
-  - **Dépositaire** : pas de compte email → ouvre un **lien personnel** `#/join/<token>` + **code à 4–6 chiffres**.
-  - ✅ **Après PWA install** : si le dépositaire ajoute l'app à l'écran d'accueil, le lien `#/join/TOKEN` est maintenant détecté automatiquement au démarrage (voir fix dans `js/app.js`, version v21) → il accède directement à son espace sans écran de connexion principal. Pas besoin de recoder ni de recréer le lien si celui-ci existait avant la correction.
+  - **Dépositaire** : pas de compte email → ouvre la **page de connexion dépositaire** `#/depositaire` (lien transmis par le patron), saisit son **identifiant** (token) + **code à 4–6 chiffres**, puis est dirigé vers son espace `#/join/<token>` (`depositor_login` vérifie le code, anti-brute-force 8 essais / 5 min). Le patron reçoit un message prêt à envoyer contenant **lien + identifiant + code** (affichés une seule fois). Les anciens liens `#/join/<token>?c=…` restent compatibles (écran « code d'accès » uniquement).
+  - ✅ **Après PWA install** : `#/depositaire` et `#/join/TOKEN` sont détectés au démarrage juste après la configuration Supabase (`js/app.js`, v22) → pas d'écran de connexion patron, ni pour le lien de connexion ni pour le lien direct.
 - **Devises** : **FC** et **USD**, totaux séparés (aucune conversion).
 - **Temps réel** : les dépôts/sorties apparaissent en direct chez le patron (Supabase Realtime).
 - **Interface & messages** : en français.
@@ -52,7 +52,7 @@ Puis ouvrir **http://localhost:5173** dans le navigateur.
 - Supabase = base PostgreSQL + auth + Realtime + Storage (hébergé).
 - Client Supabase : **UMD vendorisée** dans `vendor/supabase.js` → `window.supabase.createClient`.
 - Routage par **hash** : `#/dashboard`, `#/depositors`, `#/vehicles`, `#/history`,
-  `#/settings`, `#/login`, `#/signup`, `#/join/<token>`, `#/setup`, `#/superadmin`.
+  `#/settings`, `#/login`, `#/signup`, `#/depositaire`, `#/join/<token>`, `#/setup`, `#/superadmin`.
   → **Aucune règle de réécriture serveur** n'est nécessaire.
 - **Console superadmin** : `#/superadmin` ou raccourci **Ctrl + Espace** depuis la
   page de connexion. Le compte doit figurer dans `public.platform_admins`.
@@ -75,7 +75,7 @@ js/app.js                  Bootstrap, routage hash, écran de configuration Supa
 js/auth.js                 Connexion / inscription du patron (email + mot de passe)
 js/config.js               DEFAULT_CONFIG + persistance localStorage
 js/db.js                   Client Supabase (singleton) + reset + config courante
-js/depositor.js            Espace dépositaire (code, dépôts, sorties, mouvements)
+js/depositor.js            Page de connexion dépositaire + espace dépositaire (dépôts, sorties, mouvements)
 js/owner.js                Espace patron (dashboard, dépositaires, véhicules,
                            historique, export CSV, réglages, modales)
 js/superadmin.js           Console plateforme : tous les garages, totaux, détail
@@ -142,7 +142,7 @@ C'est pourquoi `supabase/upgrade/` contient 10 fichiers séparés.
 
 - Rester cohérent avec le style existant (modules ES, noms en camelCase, UI en français).
 - **Toute modification d'un fichier client** → incrémenter `VERSION` dans `sw.js`
-  (actuellement `kongo-nova-trans-v20`), sinon une ancienne version peut rester en cache.
+  (actuellement `kongo-nova-trans-v22`), sinon une ancienne version peut rester en cache.
 - Ne jamais exposer la clé `service_role` côté client.
 - Les montants : toujours séparer FC et USD, jamais de conversion.
 - Tester sur mobile (responsive) et vérifier la console (aucune erreur).
@@ -188,7 +188,12 @@ C'est pourquoi `supabase/upgrade/` contient 10 fichiers séparés.
   bouton **« Déconnecter tous les appareils »**, **journal d'activité** dans Réglages,
   en-têtes **CSP + HSTS**. SQL : `supabase/upgrade-security/01…23`.
 
-### Dernières actions (11/12/2026)
+### Dernières actions (25/12/2026)
+- **Page de connexion dépositaire unique** (`#/depositaire`) : le dépositaire saisit son **identifiant** + **code à 4–6 chiffres** ; `depositor_login` vérifie réellement le code (anti-brute-force conservé), puis la session est enregistrée et l'espace s'ouvre sur `#/join/<TOKEN>`. Lien `#/depositaire?c=…` utilisable sur un appareil neuf (config Supabase embarquée). Les anciens liens `#/join/<TOKEN>` restent compatibles.
+- **Partage côté patron** : la modale affiche et permet de copier **lien de connexion + identifiant + code**, et le message WhatsApp contient les trois. Bouton « Copier le lien » de la carte = lien vers `#/depositaire`. Textes d'aide mis à jour.
+- Fichiers : `js/app.js`, `js/depositor.js`, `js/owner.js`, `js/ui.js`, `styles.css`, `sw.js` → `kongo-nova-trans-v22`.
+
+### Actions (11/12/2026)
 - **Sécurité (lots 5, 4, 3, 2)** : `pgcrypto` + codes bcrypt ; sessions dépositaire 7 jours ;
   RPC `depositor_logout_all` ; table `audit_log` + triggers (garages, dépositaires, véhicules,
   dépôts, sorties, sessions) ; RPC `tenant_audit_log` ; CSP + HSTS dans `netlify.toml`.
@@ -302,7 +307,8 @@ Préparé pour PWABuilder (guide complet : `PWABUILDER.md`).
 | Netlify : « Build script returned non-zero » | Build command doit être **vide** (`netlify.toml` le force). |
 | Netlify : « Page not found » | Publish directory doit être `.`. |
 | APK avec barre d'adresse | `assetlinks.json` absent/incorrect, mauvais `package_name` ou empreinte SHA-256. Voir `PWABUILDER.md`. |
-| Le lien dépositaire ouvre la configuration | Lien ancien : régénérer le lien (il embarque `?c=`). |
+| Page dépositaire : « Identifiant invalide » | L'identifiant est un UUID (ex. `a1b2c3d4-…`) à copier depuis le message du patron, pas le nom ni le code. |
+| Le lien dépositaire ouvre la configuration | Lien ancien : utiliser le nouveau lien de connexion `#/depositaire?c=…` (envoyé depuis la modale « Identifiants du dépositaire »). |
 | Après PWA install (écran d'accueil) | L'utilisateur voit l'écran de connexion au lieu de son espace dépositaire. | Le hash `#/join/TOKEN` est perdu lors de l'installation. | ✅ **Corrigé** : le `boot()` vérifie maintenant `#/join/TOKEN` juste après la config Supabase (modif `js/app.js` fin 12/2026). Regénérer le lien si nécessaire. |
 | Supabase gratuit en pause | Rouvrir le tableau de bord Supabase (pause après ~7 j d'inactivité). |
 | Ctrl + Espace n'ouvre rien | Être sur `#/login` ou `#/signup` ; sinon ouvrir directement `#/superadmin`. |
