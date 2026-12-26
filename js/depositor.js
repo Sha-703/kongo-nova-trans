@@ -216,8 +216,8 @@ function renderCode(app, token, notice = '') {
 
 /* --------------------------------------------------------------------------
    Écran : page de connexion unique (#/depositaire)
-   Le dépositaire saisit son identifiant (token) et son code ; la vérification
-   est faite par depositor_login avant d'ouvrir son espace personnel.
+   Le dépositaire saisit son email et son code ; depositor_login_email vérifie
+   les deux avant d'ouvrir son espace personnel.
    -------------------------------------------------------------------------- */
 
 export function renderDepositorLogin(app, notice = '') {
@@ -236,7 +236,7 @@ export function renderDepositorLogin(app, notice = '') {
 
       <h1 style="font-size:22px">Connexion dépositaire</h1>
       <p class="muted small" style="margin:6px 0 20px;line-height:1.6">
-        Saisissez l’identifiant et le code d’accès qui vous ont été transmis par votre patron.
+        Saisissez votre adresse email et le code d’accès transmis par votre patron.
       </p>
 
       ${notice ? `<div class="badge blue" style="height:auto;padding:9px 12px;font-size:12.5px;line-height:1.5;margin-bottom:16px;white-space:normal">
@@ -244,12 +244,10 @@ export function renderDepositorLogin(app, notice = '') {
 
       <form id="depo-login-form" class="form-grid" novalidate>
         <div class="field">
-          <label for="depo-ident">Identifiant dépositaire</label>
-          <input class="input" id="depo-ident" type="text" autocomplete="username"
-                 spellcheck="false" autocapitalize="off" required
-                 placeholder="Collez votre identifiant"
-                 style="font-family:ui-monospace,Consolas,monospace;font-size:12.5px" />
-          <span class="hint">L’identifiant figure dans le message envoyé par votre patron.</span>
+          <label for="depo-email">Adresse email</label>
+          <input class="input" id="depo-email" type="email" inputmode="email"
+                 autocomplete="email" spellcheck="false" autocapitalize="off" required
+                 placeholder="vous@exemple.com" />
         </div>
 
         <div class="field">
@@ -291,7 +289,7 @@ export function renderDepositorLogin(app, notice = '') {
   });
 
   const form = app.querySelector('#depo-login-form');
-  const identInput = app.querySelector('#depo-ident');
+  const emailInput = app.querySelector('#depo-email');
   const codeInput = app.querySelector('#depo-login-code');
   const errorBox = app.querySelector('#depo-login-error');
   const submit = form.querySelector('button[type="submit"]');
@@ -304,13 +302,13 @@ export function renderDepositorLogin(app, notice = '') {
     event.preventDefault();
     errorBox.classList.add('hidden');
 
-    const token = identInput.value.trim();
+    const email = emailInput.value.trim();
     const code = codeInput.value.trim();
 
-    if (!UUID_RE.test(token)) {
-      errorBox.textContent = 'Identifiant invalide. Vérifiez celui indiqué dans le message de votre patron.';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      errorBox.textContent = 'Saisissez une adresse email valide.';
       errorBox.classList.remove('hidden');
-      identInput.select();
+      emailInput.select();
       return;
     }
     if (!/^[0-9]{4,6}$/.test(code)) {
@@ -323,13 +321,15 @@ export function renderDepositorLogin(app, notice = '') {
     const restore = setBusy(submit, 'Connexion…');
 
     try {
-      const { data, error } = await db().rpc('depositor_login', {
-        p_token: token,
+      const { data, error } = await db().rpc('depositor_login_email', {
+        p_email: email,
         p_code: code
       });
       if (error) throw error;
       if (!data || !data.session) throw new Error('Connexion impossible.');
 
+      const token = String(data.token || '');
+      if (!UUID_RE.test(token)) throw new Error('Réponse invalide du serveur.');
       localStorage.setItem(sessionKey(token), data.session);
       const target = `#/join/${token}`;
       if (location.hash === target) {
@@ -345,7 +345,7 @@ export function renderDepositorLogin(app, notice = '') {
     }
   });
 
-  setTimeout(() => identInput.focus(), 80);
+  setTimeout(() => emailInput.focus(), 80);
 }
 
 /* --------------------------------------------------------------------------

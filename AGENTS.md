@@ -15,7 +15,7 @@
 - **Application** : PWA multi-tenant **Kongo Nova Trans** de gestion de dépôts et de véhicules.
 - **Utilisateurs** :
   - **Patron** : compte email + mot de passe → gère garage, dépositaires, véhicules, dépôts, sorties.
-  - **Dépositaire** : pas de compte email → ouvre la **page de connexion dépositaire** `#/depositaire` (lien propre, sans token, analogue à `#/login` pour le patron), saisit lui-même son **identifiant** (token) + **code à 4–6 chiffres** transmis séparément par le patron, puis est dirigé vers son espace `#/join/<token>` (`depositor_login` vérifie le code, anti-brute-force 8 essais / 5 min). Le patron reçoit un message prêt à envoyer contenant **lien + identifiant + code** (code affiché une seule fois). La déconnexion ramène à `#/depositaire`. Les anciens liens `#/join/<token>?c=…` restent compatibles (écran « code d'accès » uniquement).
+  - **Dépositaire** : pas de compte Auth → ouvre la **page de connexion dépositaire** `#/depositaire` (lien propre, analogue à `#/login` pour le patron), saisit son **adresse email** + **code à 4–6 chiffres** transmis par le patron, puis est dirigé vers son espace `#/join/<token>` (`depositor_login_email` vérifie email + code haché, anti-brute-force 8 essais / 5 min). Le patron reçoit un message prêt à envoyer contenant **lien + email + code** (code affiché une seule fois). La déconnexion ramène à `#/depositaire`. **Migration requise** : `supabase/upgrade-email-login/01…07`. Les anciens liens `#/join/<token>?c=…` + code restent compatibles.
   - ✅ **Page principale / APK / PWA (une seule application)** : la racine du site (`https://kongo-nova-trans.netlify.app/`) et `manifest.webmanifest` (`start_url: "./#/depositaire"`) affichent directement la **connexion dépositaire**. **Accès patron** : **Ctrl + Espace** (ou 5 clics rapides sur « Kongo Nova Trans ») → `#/login`. Depuis `#/login`, **Ctrl + Espace** ouvre la console superadmin `#/superadmin`. Toutes les déconnexions ramènent à la page principale `#/depositaire`. Pour changer la page de départ de l'APK, modifier `start_url` puis régénérer l'APK.
 - **Devises** : **FC** et **USD**, totaux séparés (aucune conversion).
 - **Temps réel** : les dépôts/sorties apparaissent en direct chez le patron (Supabase Realtime).
@@ -92,6 +92,7 @@ supabase/upgrade/01..10-*.sql       Même migration en 10 fichiers d'UNE instruc
 supabase/superadmin/01..21-*.sql    Console plateforme, scripts d'UNE instruction
 supabase/superadmin/README.md       Guide d'installation de la console superadmin
 supabase/upgrade-security/01..23-*.sql  Durcissement sécurité, scripts d'UNE instruction
+supabase/upgrade-email-login/01..07-*.sql  Connexion dépositaire par email + code (scripts unitaires)
 supabase/upgrade-security/README.md     Guide d'installation du durcissement
 README.md                  Guide utilisateur complet (Supabase, déploiement, PWA…)
 deploy/                    Copie prête à déployer (ignorée par Git)
@@ -110,10 +111,11 @@ deploy/                    Copie prête à déployer (ignorée par Git)
   Les codes d'accès sont **hachés (bcrypt)** via `pgcrypto` ; session dépositaire **7 jours**.
   Journal d'audit automatique (`audit_log`, triggers) : jamais de code ni de jeton.
 - **RPC principales** :
-  - `create_depositor(p_tenant, p_name, p_phone, p_code, p_vehicle)` — code haché, renvoyé en clair une fois
-  - `update_depositor(p_depositor, p_name, p_phone, p_code, p_active, p_vehicle)` — `p_code` vide = conserver
+  - `create_depositor(p_tenant, p_name, p_phone, p_code, p_vehicle, p_email)` — email unique + code haché (renvoyé en clair une fois)
+  - `update_depositor(p_depositor, p_name, p_phone, p_code, p_active, p_vehicle, p_email)` — `p_code` / `p_email` vides = conserver
   - `delete_depositor(p_depositor)`
-  - `depositor_login(p_token, p_code)` → session (accepte le code en clair ou haché)
+  - `depositor_login_email(p_email, p_code)` → session + `token` (email + code haché, anti-brute-force)
+  - `depositor_login(p_token, p_code)` → session (ancien flux `#/join/<TOKEN>`, conservé)
   - `depositor_home(p_session)` → `{ depositor, tenant, vehicle, vehicles[], totals:{USD,FC}, count, recent[],
     withdrawal_totals, withdrawal_count, recent_withdrawals[] }`
   - `depositor_add_deposit(...)`, `depositor_add_withdrawal(...)` : la voiture attribuée
@@ -143,7 +145,7 @@ C'est pourquoi `supabase/upgrade/` contient 10 fichiers séparés.
 
 - Rester cohérent avec le style existant (modules ES, noms en camelCase, UI en français).
 - **Toute modification d'un fichier client** → incrémenter `VERSION` dans `sw.js`
-  (actuellement `kongo-nova-trans-v27`), sinon une ancienne version peut rester en cache.
+  (actuellement `kongo-nova-trans-v28`), sinon une ancienne version peut rester en cache.
 - Ne jamais exposer la clé `service_role` côté client.
 - Les montants : toujours séparer FC et USD, jamais de conversion.
 - Tester sur mobile (responsive) et vérifier la console (aucune erreur).
@@ -188,6 +190,9 @@ C'est pourquoi `supabase/upgrade/` contient 10 fichiers séparés.
 - **Durcissement sécurité** (voir §12) : codes d'accès **hachés**, sessions **7 jours**,
   bouton **« Déconnecter tous les appareils »**, **journal d'activité** dans Réglages,
   en-têtes **CSP + HSTS**. SQL : `supabase/upgrade-security/01…23`.
+
+### Dernières actions (26/12/2026, email + code)
+- **Connexion dépositaire par email + code** (plus d'UUID à recopier) : colonne `depositors.email` unique, RPC `depositor_login_email`, `create_depositor`/`update_depositor` avec `p_email` ; migration en 7 scripts unitaires dans `supabase/upgrade-email-login/` (**à exécuter avant d'utiliser la nouvelle version**). Interface : champ email à la création/modification, partage **lien + email + code**, page `#/depositaire` en email + code. Anciens liens `#/join/<TOKEN>` compatibles. `sw.js` → `kongo-nova-trans-v28`.
 
 ### Dernières actions (26/12/2026, suite)
 - **Page principale = connexion dépositaire** : la racine `/` affiche `renderDepositorLogin` (sans session). **Ctrl + Espace** depuis `/` ou `#/depositaire` → `#/login` (patron) ; depuis `#/login` / `#/signup` → `#/superadmin` (comportement conservé). Les 5 clics sur « Kongo Nova Trans » restent actifs. Toutes les déconnexions (patron, dépositaire, superadmin, onboarding, erreur de démarrage) ramènent à `#/depositaire`. `sw.js` → `kongo-nova-trans-v27`.
@@ -321,7 +326,11 @@ Préparé pour PWABuilder (guide complet : `PWABUILDER.md`).
 | APK avec barre d'adresse | `assetlinks.json` absent/incorrect, mauvais `package_name` ou empreinte SHA-256. Voir `PWABUILDER.md`. |
 | Comment ouvrir l'espace patron depuis l'APK / `#/depositaire` ? | Cliquer **5 fois de suite** sur « Kongo Nova Trans » (moins de 2,5 s entre deux clics) → `#/login`. |
 | L'APK s'ouvre sur `#/login` au lieu de `#/depositaire` | `start_url` de `manifest.webmanifest` à `"./#/depositaire"` puis **régénérer l'APK** (valeur figée à la génération). |
-| Page dépositaire : « Identifiant invalide » | L'identifiant est un UUID (ex. `a1b2c3d4-…`) à copier depuis le message du patron, pas le nom ni le code. |
+| « Could not find the column 'email' » / « Could not find the function `depositor_login_email` » | Exécuter `supabase/upgrade-email-login/01…07` dans l'ordre (une instruction par fichier), puis recharger 2× l'application. |
+| « Cette adresse email est déjà utilisée » | L'email est unique dans toute la plateforme : utilisez une adresse différente pour chaque dépositaire. |
+| Dépositaire existant sans email | Modifiez-le depuis la carte « Modifier » et renseignez son adresse email, puis partagez à nouveau. |
+| Page dépositaire : « Email ou code incorrect » | Vérifier l'email et le code transmis par le patron ; après 8 essais erronés, blocage 5 min. |
+| Page dépositaire : « Identifiant invalide » | Ancien lien `#/join/<TOKEN>` : utiliser le code à 4–6 chiffres (ou passer par `#/depositaire` avec email + code). |
 | Le lien dépositaire ouvre la configuration | Lien ancien : utiliser le nouveau lien de connexion `#/depositaire?c=…` (envoyé depuis la modale « Identifiants du dépositaire »). |
 | Après PWA install (écran d'accueil) | L'utilisateur voit l'écran de connexion au lieu de son espace dépositaire. | Le hash `#/join/TOKEN` est perdu lors de l'installation. | ✅ **Corrigé** : le `boot()` vérifie maintenant `#/join/TOKEN` juste après la config Supabase (modif `js/app.js` fin 12/2026). Regénérer le lien si nécessaire. |
 | Supabase gratuit en pause | Rouvrir le tableau de bord Supabase (pause après ~7 j d'inactivité). |

@@ -165,7 +165,7 @@ async function loadData() {
 
   const [depRes, vehRes, txRes, outRes, statsRes] = await Promise.all([
     sb.from('depositors')
-      .select('id,name,phone,token,active,vehicle_id,created_at')
+      .select('id,name,phone,email,token,active,vehicle_id,created_at')
       .eq('tenant_id', t)
       .order('created_at', { ascending: true }),
     sb.from('vehicles')
@@ -685,7 +685,7 @@ function viewDashboard() {
     </button>
     <button class="action-card" data-act="depositor-new">
       <span class="action-ico blue">${icon('userPlus', 20)}</span>
-      <span><span class="action-title">Nouveau dépositaire</span><span class="action-sub">Créer un identifiant + un code</span></span>
+      <span><span class="action-title">Nouveau dépositaire</span><span class="action-sub">Créer un email + un code</span></span>
     </button>
     <button class="action-card" data-act="vehicle-new">
       <span class="action-ico green">${icon('car', 20)}</span>
@@ -805,7 +805,7 @@ function viewDepositors() {
   <div class="page-head">
     <div>
       <h1>Dépositaires</h1>
-      <div class="ph-sub">${S.depositors.length} personne(s) · ${active} active(s) · chacun a son identifiant et son code</div>
+      <div class="ph-sub">${S.depositors.length} personne(s) · ${active} active(s) · chacun a son email et son code</div>
     </div>
     <div class="ph-actions">
       <button class="btn btn-primary" data-act="depositor-new">
@@ -820,8 +820,8 @@ function viewDepositors() {
         <div class="empty-ico">${icon('users', 24)}</div>
         <h3>Aucun dépositaire</h3>
         <p class="small" style="max-width:380px;margin:4px auto 0">
-          Un dépositaire est une personne qui encaisse pour vous. Créez-la, puis partagez son identifiant
-          et son code d’accès avec le lien de connexion.
+          Un dépositaire est une personne qui encaisse pour vous. Créez-la avec son adresse email,
+          puis partagez son email et son code d’accès avec le lien de connexion.
         </p>
         <button class="btn btn-primary" data-act="depositor-new" style="margin-top:16px">
           ${icon('userPlus', 16)} Créer le premier dépositaire
@@ -842,6 +842,7 @@ function personCard(d) {
         <div class="person-sub">
           ${d.phone ? `${icon('phone', 12)} ${esc(d.phone)}` : `${icon('key', 12)} Code d’accès actif`}
         </div>
+        ${d.email ? `<div class="person-sub">${icon('mail', 12)} ${esc(d.email)}</div>` : ''}
         <div class="person-sub">
           ${veh ? `${icon('car', 12)} ${esc(veh.plate)}${veh.model ? ` · ${esc(veh.model)}` : ''}` : `${icon('car', 12)} Aucun véhicule attribué`}
         </div>
@@ -1180,8 +1181,8 @@ function viewSettings() {
     <section class="card settings-card">
       <h3>${icon('info', 18)} Comment ça marche</h3>
       <p class="small muted" style="line-height:1.65">
-        Chaque dépositaire possède un identifiant et un code à 4–6 chiffres.
-        Il ouvre la page de connexion dépositaire, saisit ses identifiants, puis accède à son espace
+        Chaque dépositaire possède une adresse email et un code à 4–6 chiffres.
+        Il ouvre la page de connexion dépositaire, saisit son email et son code, puis accède à son espace
         pour enregistrer ses dépôts et ses sorties. Vous voyez tout arriver ici en direct, en FC comme en USD.
       </p>
       <hr class="divider" />
@@ -1192,7 +1193,7 @@ function viewSettings() {
         </div>
         <div class="row" style="align-items:flex-start">
           <span class="action-ico gold">${icon('share', 17)}</span>
-          <div><div class="action-title">2. Partagez ses identifiants</div><div class="action-sub">Lien + identifiant + code, par WhatsApp ou SMS.</div></div>
+          <div><div class="action-title">2. Partagez ses identifiants</div><div class="action-sub">Lien + email + code, par WhatsApp ou SMS.</div></div>
         </div>
         <div class="row" style="align-items:flex-start">
           <span class="action-ico green">${icon('trend', 17)}</span>
@@ -1717,7 +1718,7 @@ function openDepositorModal(dep = null) {
 
   const modal = openModal({
     title: editing ? 'Modifier le dépositaire' : 'Nouveau dépositaire',
-    subtitle: editing ? dep.name : 'Il recevra un identifiant et un code',
+    subtitle: editing ? dep.name : 'Il recevra une adresse email et un code',
     body: `
       <form id="depositor-form" class="form-grid" novalidate>
         <div class="field">
@@ -1730,6 +1731,15 @@ function openDepositorModal(dep = null) {
           <label for="nd-phone">Téléphone (facultatif)</label>
           <input class="input" id="nd-phone" name="phone" inputmode="tel" maxlength="30"
                  placeholder="+243 81 000 0000" value="${editing && dep.phone ? esc(dep.phone) : ''}" />
+        </div>
+
+        <div class="field">
+          <label for="nd-email">Adresse email</label>
+          <input class="input" id="nd-email" name="email" type="email" inputmode="email"
+                 autocomplete="off" spellcheck="false" maxlength="120" ${editing ? '' : 'required'}
+                 placeholder="depositaire@exemple.com"
+                 value="${editing && dep.email ? esc(dep.email) : ''}" />
+          <span class="hint">Utilisée avec le code pour se connecter à son espace.</span>
         </div>
 
         <div class="field">
@@ -1754,7 +1764,7 @@ function openDepositorModal(dep = null) {
           </div>
           <span class="hint">${editing
             ? 'Laissez vide pour conserver le code actuel. Un nouveau code déconnecte les appareils du dépositaire.'
-            : 'Le dépositaire saisit ce code avec son identifiant sur la page de connexion. Il ne sera plus réaffichable ensuite.'}</span>
+            : 'Le dépositaire saisit ce code avec son adresse email sur la page de connexion. Il ne sera plus réaffichable ensuite.'}</span>
         </div>
 
         <div class="error-text hidden" id="nd-error"></div>
@@ -1782,12 +1792,23 @@ function openDepositorModal(dep = null) {
 
     const name = nameInput.value.trim();
     const phone = el.querySelector('#nd-phone').value.trim();
+    const email = el.querySelector('#nd-email').value.trim();
     const code = codeInput.value.trim();
     const vehicleSelect = el.querySelector('#nd-vehicle');
     const vehicleId = vehicleSelect ? vehicleSelect.value || null : null;
 
     if (!name) {
       errorBox.textContent = 'Le nom est obligatoire.';
+      errorBox.classList.remove('hidden');
+      return;
+    }
+    if (!editing && !email) {
+      errorBox.textContent = 'L’adresse email est obligatoire.';
+      errorBox.classList.remove('hidden');
+      return;
+    }
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      errorBox.textContent = 'Adresse email invalide.';
       errorBox.classList.remove('hidden');
       return;
     }
@@ -1810,6 +1831,7 @@ function openDepositorModal(dep = null) {
           p_depositor: dep.id,
           p_name: name,
           p_phone: phone || null,
+          p_email: email || null,
           p_code: code || null,
           p_active: dep.active,
           p_vehicle: vehicleId
@@ -1823,6 +1845,7 @@ function openDepositorModal(dep = null) {
           p_tenant: S.tenant.id,
           p_name: name,
           p_phone: phone || null,
+          p_email: email,
           p_code: code,
           p_vehicle: vehicleId
         });
@@ -1847,9 +1870,9 @@ function openDepositorModal(dep = null) {
 
 function openShareModal(dep) {
   const url = depositorLoginUrl();
-  const ident = String(dep.token || '');
+  const email = String(dep.email || '');
   const code = /^[0-9]{4,6}$/.test(String(dep.access_code || '')) ? String(dep.access_code) : '';
-  const message = `Bonjour ${dep.name}, voici vos identifiants Kongo Nova Trans.\nIdentifiant : ${ident}${code ? `\nCode d’accès : ${code}` : ''}\nOuvrez le lien pour accéder à votre espace.`;
+  const message = `Bonjour ${dep.name}, voici vos identifiants Kongo Nova Trans.\nEmail : ${email}${code ? `\nCode d’accès : ${code}` : ''}\nOuvrez le lien pour accéder à votre espace.`;
 
   openModal({
     title: 'Identifiants du dépositaire',
@@ -1861,8 +1884,8 @@ function openShareModal(dep) {
           <div class="share-link" id="share-url">${esc(url)}</div>
         </div>
         <div>
-          <div class="label" style="margin-bottom:6px">Identifiant</div>
-          <div class="share-link" id="share-ident">${esc(ident)}</div>
+          <div class="label" style="margin-bottom:6px">Adresse email</div>
+          <div class="share-link" id="share-email">${esc(email)}</div>
         </div>
         ${code ? `<div class="share-code">
           <span class="label">Code d’accès</span>
@@ -1870,7 +1893,7 @@ function openShareModal(dep) {
         </div>` : ''}
         <div class="copy-row">
           <button class="btn btn-ghost btn-sm" data-copy="link">${icon('copy', 15)} Copier le lien</button>
-          <button class="btn btn-ghost btn-sm" data-copy="ident">${icon('copy', 15)} Copier l’identifiant</button>
+          <button class="btn btn-ghost btn-sm" data-copy="email">${icon('copy', 15)} Copier l’email</button>
           ${code ? `<button class="btn btn-ghost btn-sm" data-copy="code">${icon('key', 15)} Copier le code</button>` : ''}
         </div>
       </div>
@@ -1879,7 +1902,7 @@ function openShareModal(dep) {
       </button>
       <p class="hint">
         ${code
-          ? 'Le dépositaire ouvre le lien de connexion, saisit son identifiant et son code, puis accède à son espace. Vous voyez ses mouvements arriver ici en direct.'
+          ? 'Le dépositaire ouvre le lien de connexion, saisit son email et son code, puis accède à son espace. Vous voyez ses mouvements arriver ici en direct.'
           : 'Le code a été communiqué à la création et n’est plus affichable. Utilisez « Nouveau code » sur sa carte pour en générer un autre.'}
       </p>`,
     onMount: (el) => {
@@ -1890,9 +1913,9 @@ function openShareModal(dep) {
           toast(ok ? 'Code copié.' : 'Copie impossible.', ok ? 'ok' : 'err');
         });
       }
-      el.querySelector('[data-copy="ident"]').addEventListener('click', async () => {
-        const ok = await copyText(ident);
-        toast(ok ? 'Identifiant copié.' : 'Copie impossible.', ok ? 'ok' : 'err');
+      el.querySelector('[data-copy="email"]').addEventListener('click', async () => {
+        const ok = await copyText(email);
+        toast(ok ? 'Email copié.' : 'Copie impossible.', ok ? 'ok' : 'err');
       });
       el.querySelector('[data-copy="link"]').addEventListener('click', async () => {
         const ok = await copyText(url);
@@ -2004,7 +2027,7 @@ async function regenerateCode(dep) {
   if (!dep) return;
   const ok = await confirmDialog({
     title: 'Générer un nouveau code ?',
-    message: `L’ancien code de ${dep.name} ne fonctionnera plus et ses sessions seront déconnectées. L’identifiant reste le même.`,
+    message: `L’ancien code de ${dep.name} ne fonctionnera plus et ses sessions seront déconnectées. L’adresse email reste la même.`,
     confirmLabel: 'Générer un code'
   });
   if (!ok) return;

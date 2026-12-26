@@ -31,6 +31,7 @@
    - **Base déjà installée avant l'ajout des sorties ?** Exécute une seule fois [`supabase/upgrade-sorties.sql`](supabase/upgrade-sorties.sql) : il ajoute la table `withdrawals` et met à jour les fonctions concernées.
    - **Base déjà installée avant le lien voiture ↔ dépositaire ?** Exécute dans l'ordre les scripts de [`supabase/upgrade-vehicle-link/`](supabase/upgrade-vehicle-link/) (`01` à `15`, **une instruction par fichier**).
    - **Base déjà installée avant le durcissement sécurité ?** Exécute dans l'ordre les scripts de [`supabase/upgrade-security/`](supabase/upgrade-security/) (`01` à `23`, **une instruction par fichier**). Ils activent le hachage des codes, le journal d'activité et les sessions de 7 jours.
+   - **Connexion dépositaire par email + code ?** Exécute dans l'ordre les scripts de [`supabase/upgrade-email-login/`](supabase/upgrade-email-login/) (`01` à `07`, **une instruction par fichier** ; guide dans son `README.md`). Ils ajoutent l'email unique et la RPC `depositor_login_email`.
 5. Va dans **Project Settings → API** et copie :
    - **Project URL** (ex. `https://abcdefgh.supabase.co`)
    - **anon public** key
@@ -71,7 +72,7 @@ L'application affiche un écran **Configuration Supabase** au premier lancement.
 
 Une fois l'application configurée, cet écran n'est plus accessible qu'au **superadmin** (bouton **Système** de la console). Les autres utilisateurs ne voient aucune option Supabase dans **Réglages**.
 
-Le lien de connexion dépositaire est propre : `https://kongo-nova-trans.netlify.app/#/depositaire` (sans token). L'identifiant et le code sont transmis séparément par le patron et saisis par le dépositaire sur cette page.
+Le lien de connexion dépositaire est propre : `https://kongo-nova-trans.netlify.app/#/depositaire` (sans token). L'email et le code sont transmis séparément par le patron et saisis par le dépositaire sur cette page.
 
 > Dans les deux cas, la clé `anon` est publique par conception. Ne mets jamais la clé `service_role` ici.
 
@@ -93,8 +94,8 @@ Puis ouvre **http://localhost:5173**.
 ### Scénario de test complet
 
 1. Crée un compte patron, puis un garage (nom + devise).
-2. Ajoute un dépositaire → récupère **lien de connexion + identifiant + code** (modale « Identifiants du dépositaire »).
-3. Ouvre le lien dans une fenêtre de navigation privée (ou sur un téléphone) → saisis l'identifiant puis le code.
+2. Ajoute un dépositaire (nom, **email**, code) → récupère **lien + email + code** (modale « Identifiants du dépositaire »).
+3. Ouvre le lien dans une fenêtre de navigation privée (ou sur un téléphone) → saisis l'email puis le code.
 4. Enregistre un dépôt : il doit apparaître **immédiatement** sur le tableau de bord du patron.
 5. Enregistre une **sortie** avec description : elle doit apparaître immédiatement, et le **solde** diminuer.
 6. Depuis le patron, crée aussi un dépôt et une sortie (avec ou sans dépositaire).
@@ -156,7 +157,7 @@ L'application s'ouvre alors en plein écran, comme une application native. Le mo
 
 1. **Créer un compte** (email + mot de passe).
 2. **Créer le garage** : nom + devise par défaut (USD ou FC).
-3. **Dépositaires** : « Nouveau dépositaire » → nom, téléphone, code → partage du **lien + identifiant + code** via WhatsApp.
+3. **Dépositaires** : « Nouveau dépositaire » → nom, **email**, téléphone, code → partage du **lien + email + code** via WhatsApp.
 4. **Véhicules** : plaque, modèle, statut, tarif journalier.
 5. **Tableau de bord** : dépôts, sorties, solde et mouvements du jour, derniers mouvements, top collecteurs.
 6. **Historique** : recherche, filtres (type, devise, période), export CSV.
@@ -166,7 +167,7 @@ L'application s'ouvre alors en plein écran, comme une application native. Le mo
 ### Dépositaire
 
 1. Ouvre le lien de connexion reçu (`#/depositaire`).
-2. Saisit son **identifiant** puis son **code d'accès** à 4–6 chiffres → il est dirigé vers son espace personnel.
+2. Saisit son **adresse email** puis son **code d'accès** à 4–6 chiffres → il est dirigé vers son espace personnel.
 3. Choisit **Dépôt** ou **Sortie** :
    - dépôt : montant, devise (USD ou FC), véhicule et note facultatifs ;
    - sortie : montant, devise, **description obligatoire**, véhicule facultatif.

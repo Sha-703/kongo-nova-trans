@@ -82,7 +82,7 @@ la barre d'adresse restera visible.
   pour le gestionnaire de fichiers, puis installe.
 - **Via USB (débogage)** : `adb install kongo-nova-trans.apk`.
 - Ouvre l'app : elle doit démarrer en plein écran, **directement sur « Connexion dépositaire »** (`#/depositaire`), sans barre d'adresse.
-- Le dépositaire saisit son identifiant et son code (les données viennent de Supabase, comme sur le web).
+- Le dépositaire saisit son adresse email et son code (les données viennent de Supabase, comme sur le web).
 
 ## 6.1 Page de départ et accès à l'espace patron
 
@@ -91,7 +91,7 @@ Une **seule APK / un seul manifeste** (`manifest.webmanifest`) :
 - **Départ** : `"start_url": "./#/depositaire"` → l'APK s'ouvre sur la connexion dépositaire.
 - Pour changer la page de départ plus tard, il suffit de modifier `start_url` dans `manifest.webmanifest` (ex. `"./"` pour `#/login`, ou `"./#/dashboard"`), puis **régénérer l'APK** : ce champ est figé dans l'APK à la génération.
 - **Accès discret au patron** : sur la page `#/depositaire` (ou la racine du site), **Ctrl + Espace** ou **5 clics rapides sur « Kongo Nova Trans »** (en moins de 2,5 s entre deux clics) → ouverture de `#/login` (email + mot de passe). Aucun lien visible ne révèle cet accès aux dépositaires. Depuis `#/login`, **Ctrl + Espace** ouvre la console superadmin.
-- Le lien web envoyé aux dépositaires reste `https://kongo-nova-trans.netlify.app/#/depositaire` + identifiant + code.
+- Le lien web envoyé aux dépositaires reste `https://kongo-nova-trans.netlify.app/#/depositaire` + email + code.
 
 ## 7. Publier sur Google Play (optionnel)
 
