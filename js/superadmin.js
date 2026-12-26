@@ -3,7 +3,7 @@
    Toutes les données passent par des RPC SECURITY DEFINER qui vérifient
    que l'utilisateur connecté figure dans public.platform_admins. */
 
-import { db } from './db.js';
+import { db, safeSignOut } from './db.js';
 import {
   icon, brandMark, esc, toast, money, fmtNumber, fmtDate, fmtDateTime,
   timeAgo, openModal, confirmDialog, mapSupabaseError, parseAmount, randomCode,
@@ -132,7 +132,7 @@ function renderLogin(app) {
       const { data: admin, error: adminError } = await client.rpc('platform_is_admin');
       if (adminError) throw adminError;
       if (!admin) {
-        await client.auth.signOut();
+        await safeSignOut();
         throw new Error('Ce compte ne possède pas les droits superadmin.');
       }
 
@@ -220,7 +220,7 @@ function renderDenied(app, message) {
   const btn = app.querySelector('#sa-logout');
   if (btn) {
     btn.addEventListener('click', async () => {
-      try { await db().auth.signOut(); } catch { /* noop */ }
+      await safeSignOut();
       location.hash = '#/login';
     });
   }

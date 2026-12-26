@@ -1,6 +1,6 @@
 /* Kongo Nova Trans — espace propriétaire (multi-tenant) */
 
-import { db } from './db.js';
+import { db, safeSignOut } from './db.js';
 import {
   icon, brandMark, esc, money, moneyHtml, fmtNumber, initials, fmtDate,
   fmtDateTime, dayLabel, timeAgo, toast, openModal, closeModal, confirmDialog,
@@ -388,7 +388,7 @@ export function renderOnboarding(app, user) {
 
   app.querySelector('#ob-logout').addEventListener('click', async (e) => {
     e.preventDefault();
-    await db().auth.signOut();
+    await safeSignOut();
     location.hash = '#/login';
   });
 
@@ -535,7 +535,7 @@ function renderFatal(app, error) {
     window.dispatchEvent(new HashChangeEvent('hashchange'));
   });
   app.querySelector('#fatal-logout').addEventListener('click', async () => {
-    try { await db().auth.signOut(); } catch { /* noop */ }
+    await safeSignOut();
     location.hash = '#/login';
   });
 }
@@ -2111,11 +2111,7 @@ async function signout() {
     }
   } catch { /* noop */ }
 
-  try {
-    await db().auth.signOut();
-  } catch (error) {
-    console.warn(error);
-  }
+  await safeSignOut();
 
   S = {
     session: null, user: null, tenant: null, route: 'dashboard',
@@ -2123,5 +2119,9 @@ async function signout() {
   };
   historyFilter = { q: '', currency: 'all', period: 'all', kind: 'all' };
   rootEl = null;
-  location.hash = '#/login';
+  if (location.hash === '#/login') {
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+  } else {
+    location.hash = '#/login';
+  }
 }

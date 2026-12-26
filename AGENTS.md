@@ -15,7 +15,7 @@
 - **Application** : PWA multi-tenant **Kongo Nova Trans** de gestion de dépôts et de véhicules.
 - **Utilisateurs** :
   - **Patron** : compte email + mot de passe → gère garage, dépositaires, véhicules, dépôts, sorties.
-  - **Dépositaire** : pas de compte email → ouvre la **page de connexion dépositaire** `#/depositaire` (lien transmis par le patron), saisit son **identifiant** (token) + **code à 4–6 chiffres**, puis est dirigé vers son espace `#/join/<token>` (`depositor_login` vérifie le code, anti-brute-force 8 essais / 5 min). Le patron reçoit un message prêt à envoyer contenant **lien + identifiant + code** (affichés une seule fois). Les anciens liens `#/join/<token>?c=…` restent compatibles (écran « code d'accès » uniquement).
+  - **Dépositaire** : pas de compte email → ouvre la **page de connexion dépositaire** `#/depositaire` (lien propre, sans token, analogue à `#/login` pour le patron), saisit lui-même son **identifiant** (token) + **code à 4–6 chiffres** transmis séparément par le patron, puis est dirigé vers son espace `#/join/<token>` (`depositor_login` vérifie le code, anti-brute-force 8 essais / 5 min). Le patron reçoit un message prêt à envoyer contenant **lien + identifiant + code** (code affiché une seule fois). La déconnexion ramène à `#/depositaire`. Les anciens liens `#/join/<token>?c=…` restent compatibles (écran « code d'accès » uniquement).
   - ✅ **Après PWA install** : `#/depositaire` et `#/join/TOKEN` sont détectés au démarrage juste après la configuration Supabase (`js/app.js`, v22) → pas d'écran de connexion patron, ni pour le lien de connexion ni pour le lien direct.
 - **Devises** : **FC** et **USD**, totaux séparés (aucune conversion).
 - **Temps réel** : les dépôts/sorties apparaissent en direct chez le patron (Supabase Realtime).
@@ -142,7 +142,7 @@ C'est pourquoi `supabase/upgrade/` contient 10 fichiers séparés.
 
 - Rester cohérent avec le style existant (modules ES, noms en camelCase, UI en français).
 - **Toute modification d'un fichier client** → incrémenter `VERSION` dans `sw.js`
-  (actuellement `kongo-nova-trans-v22`), sinon une ancienne version peut rester en cache.
+  (actuellement `kongo-nova-trans-v24`), sinon une ancienne version peut rester en cache.
 - Ne jamais exposer la clé `service_role` côté client.
 - Les montants : toujours séparer FC et USD, jamais de conversion.
 - Tester sur mobile (responsive) et vérifier la console (aucune erreur).
@@ -187,6 +187,11 @@ C'est pourquoi `supabase/upgrade/` contient 10 fichiers séparés.
 - **Durcissement sécurité** (voir §12) : codes d'accès **hachés**, sessions **7 jours**,
   bouton **« Déconnecter tous les appareils »**, **journal d'activité** dans Réglages,
   en-têtes **CSP + HSTS**. SQL : `supabase/upgrade-security/01…23`.
+
+### Dernières actions (25/12/2026, suite)
+- **Lien dépositaire propre** : `depositorLoginUrl()` renvoie `https://kongo-nova-trans.netlify.app/#/depositaire` (sans `?c=` ni token). L'identifiant et le code sont transmis séparément dans le message WhatsApp.
+- **Déconnexion corrigée** : bouton « Se déconnecter » (patron, dépositaire, superadmin) ramène systématiquement à la page de connexion, même si Supabase ne répond pas (`safeSignOut()` avec délai max 2,5 s ; déconnexion dépositaire → `#/depositaire`).
+- **Retrait des 4 textes** du panneau de gauche de la page de connexion (`js/auth.js`). `sw.js` → `kongo-nova-trans-v24`.
 
 ### Dernières actions (25/12/2026)
 - **Page de connexion dépositaire unique** (`#/depositaire`) : le dépositaire saisit son **identifiant** + **code à 4–6 chiffres** ; `depositor_login` vérifie réellement le code (anti-brute-force conservé), puis la session est enregistrée et l'espace s'ouvre sur `#/join/<TOKEN>`. Lien `#/depositaire?c=…` utilisable sur un appareil neuf (config Supabase embarquée). Les anciens liens `#/join/<TOKEN>` restent compatibles.

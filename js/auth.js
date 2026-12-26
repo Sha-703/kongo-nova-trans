@@ -45,13 +45,9 @@ export function renderAuth(app, mode = 'login', notice = '') {
         <h1>Chaque dépôt,<br><em>visible en temps réel.</em></h1>
         <p>Votre garage, votre caisse, vos dépositaires — réunis dans une seule application, sur tous vos appareils.</p>
         <div class="auth-points">
-          <div class="auth-point"><span class="pt-ico">${icon('trend', 16)}</span> Tableau de bord mis à jour en direct</div>
-          <div class="auth-point"><span class="pt-ico">${icon('key', 16)}</span> Un lien + un code par dépositaire</div>
-          <div class="auth-point"><span class="pt-ico">${icon('coin', 16)}</span> Francs congolais et dollars, côte à côte</div>
         </div>
       </div>
 
-      <div class="auth-foot">Kongo Nova Trans · PWA multi-tenant · Données isolées par garage</div>
     </aside>
 
     <main class="auth-panel">

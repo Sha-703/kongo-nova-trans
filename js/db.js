@@ -33,6 +33,19 @@ export function resetClient() {
   client = null;
 }
 
+/* Déconnexion qui ne bloque jamais l'interface si le réseau / Supabase ne
+   répond pas : on laisse au plus 2,5 s avant de poursuivre quand même. */
+export async function safeSignOut() {
+  try {
+    await Promise.race([
+      db().auth.signOut(),
+      new Promise((resolve) => setTimeout(resolve, 2500))
+    ]);
+  } catch (error) {
+    console.warn('Déconnexion Supabase :', error);
+  }
+}
+
 export function currentConfig() {
   return getConfig();
 }

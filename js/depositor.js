@@ -59,6 +59,17 @@ async function fetchHome(session) {
   return data;
 }
 
+/* Ferme la session côté serveur sans jamais bloquer la déconnexion si le
+   réseau ne répond pas (la session locale est supprimée de toute façon). */
+async function endDepositorSession(rpcName, session) {
+  try {
+    await Promise.race([
+      db().rpc(rpcName, { p_session: session }),
+      new Promise((resolve) => setTimeout(resolve, 2000))
+    ]);
+  } catch { /* noop */ }
+}
+
 /* --------------------------------------------------------------------------
    Écran : lien invalide
    -------------------------------------------------------------------------- */
@@ -431,27 +442,25 @@ function renderHome(app, token, session, home, options = {}) {
   /* --- Actions communes --- */
 
   app.querySelector('#dep-logout').addEventListener('click', async () => {
-    try {
-      await db().rpc('depositor_logout', { p_session: session });
-    } catch { /* noop */ }
+    await endDepositorSession('depositor_logout', session);
     localStorage.removeItem(sessionKey(token));
-    renderCode(app, token, 'Vous êtes déconnecté.');
+    toast('Vous êtes déconnecté.');
+    location.hash = '#/depositaire';
   });
 
   app.querySelector('#dep-logout-all').addEventListener('click', async () => {
     const ok = await confirmDialog({
       title: 'Déconnecter tous les appareils ?',
-      message: 'Toutes les sessions ouvertes avec votre lien seront fermées, y compris celle-ci. Vous devrez saisir votre code à nouveau.',
+      message: 'Toutes les sessions ouvertes avec votre identifiant seront fermées, y compris celle-ci. Vous devrez saisir à nouveau votre identifiant et votre code.',
       confirmLabel: 'Tout déconnecter',
       danger: true
     });
     if (!ok) return;
 
-    try {
-      await db().rpc('depositor_logout_all', { p_session: session });
-    } catch { /* noop */ }
+    await endDepositorSession('depositor_logout_all', session);
     localStorage.removeItem(sessionKey(token));
-    renderCode(app, token, 'Tous les appareils ont été déconnectés.');
+    toast('Tous les appareils ont été déconnectés.');
+    location.hash = '#/depositaire';
   });
 
   if (success) {

@@ -71,7 +71,7 @@ L'application affiche un écran **Configuration Supabase** au premier lancement.
 
 Une fois l'application configurée, cet écran n'est plus accessible qu'au **superadmin** (bouton **Système** de la console). Les autres utilisateurs ne voient aucune option Supabase dans **Réglages**.
 
-Les liens de connexion dépositaire générés embarquent automatiquement la configuration publique (`?c=…`) : un dépositaire qui n'a jamais ouvert l'application peut donc se connecter directement.
+Le lien de connexion dépositaire est propre : `https://kongo-nova-trans.netlify.app/#/depositaire` (sans token). L'identifiant et le code sont transmis séparément par le patron et saisis par le dépositaire sur cette page.
 
 > Dans les deux cas, la clé `anon` est publique par conception. Ne mets jamais la clé `service_role` ici.
 

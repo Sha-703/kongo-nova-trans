@@ -1,7 +1,7 @@
 /* Kongo Nova Trans — amorçage, routage, configuration */
 
 import { isConfigured, getConfig, saveConfig } from './config.js';
-import { db, resetClient } from './db.js';
+import { db, resetClient, safeSignOut } from './db.js';
 import { renderAuth } from './auth.js';
 import { renderOwnerApp, loadTenant, renderOnboarding } from './owner.js';
 import { renderDepositorApp, renderDepositorLogin } from './depositor.js';
@@ -298,9 +298,7 @@ function renderBootError(target, error) {
 
   target.querySelector('#boot-retry').addEventListener('click', () => runBoot());
   target.querySelector('#boot-logout').addEventListener('click', async () => {
-    try {
-      await db().auth.signOut();
-    } catch { /* noop */ }
+    await safeSignOut();
     location.hash = '#/login';
     runBoot();
   });
