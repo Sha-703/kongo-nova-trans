@@ -3,9 +3,9 @@
     "relation": ["delegate_permission/common.handle_all_urls"],
     "target": {
       "namespace": "android_app",
-      "package_name": "com.kongonovatrans.app",
+      "package_name": "app.netlify.kongo_nova_trans.twa",
       "sha256_cert_fingerprints": [
-        "REMPLACER_PAR_L_EMPREINTE_SHA256_FOURNIE_PAR_PWABUILDER"
+        "BC:72:F3:2D:1C:44:C4:23:91:9F:D4:23:DF:52:80:F8:61:B1:F6:03:61:CD:6B:4B:70:F1:C0:CB:3C:20:BE:D3"
       ]
     }
   }

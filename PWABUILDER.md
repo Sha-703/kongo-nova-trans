@@ -44,7 +44,7 @@ Dans l'assistant PWABuilder :
 
 | Champ | Valeur conseillée |
 | --- | --- |
-| **Package ID** | `com.kongonovatrans.app` (ou ton choix, unique sur Play) |
+| **Package ID** | `app.netlify.kongo_nova_trans.twa` (tel que généré par PWABuilder ; unique sur Play) |
 | **App name** | Kongo Nova Trans |
 | **Version name** | `1.0.0` |
 | **Version code** | `1` |
@@ -66,7 +66,7 @@ Avec le bon fichier, l'app s'ouvre en plein écran comme une vraie app native (T
 
 1. Ouvre le `.well-known/assetlinks.json` du projet.
 2. Remplace son contenu par **celui fourni par PWABuilder**, ou mets à jour :
-   - `package_name` → le Package ID choisi (`com.kongonovatrans.app`) ;
+   - `package_name` → le Package ID de l'APK (`app.netlify.kongo_nova_trans.twa`) ;
    - `sha256_cert_fingerprints` → l'empreinte SHA-256 de ta clé (fournie par PWABuilder).
 3. Commit + push → Netlify redéploie.
 4. Vérifie dans le navigateur :
