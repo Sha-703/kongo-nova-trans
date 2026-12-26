@@ -224,7 +224,8 @@ export function renderDepositorLogin(app, notice = '') {
   app.innerHTML = `
   <div class="code-screen">
     <div class="code-card">
-      <div class="brand" style="margin-bottom:22px">
+      <div class="brand" id="depo-brand" role="button" tabindex="0"
+           style="margin-bottom:22px;cursor:pointer;user-select:none">
         ${brandMark(42)}
         <div class="brand-name">Kongo Nova Trans<small>Espace dépositaire</small></div>
       </div>
@@ -264,11 +265,30 @@ export function renderDepositorLogin(app, notice = '') {
         </button>
       </form>
 
-      <div class="auth-switch">
-        <p>Vous êtes le patron ? <a href="#/login">Espace patron</a></p>
-      </div>
     </div>
   </div>`;
+
+  /* Accès discret à l'espace patron : 5 clics rapides sur le nom de l'app. */
+  const brand = app.querySelector('#depo-brand');
+  let taps = 0;
+  let tapTimer = null;
+  const onBrandTap = () => {
+    taps += 1;
+    clearTimeout(tapTimer);
+    tapTimer = setTimeout(() => { taps = 0; }, 2500);
+    if (taps >= 5) {
+      taps = 0;
+      clearTimeout(tapTimer);
+      location.hash = '#/login';
+    }
+  };
+  brand.addEventListener('click', onBrandTap);
+  brand.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      onBrandTap();
+    }
+  });
 
   const form = app.querySelector('#depo-login-form');
   const identInput = app.querySelector('#depo-ident');

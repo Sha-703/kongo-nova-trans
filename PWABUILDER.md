@@ -9,8 +9,8 @@ respecter l'ordre des étapes.
 ## 1. Prérequis (déjà remplis dans le projet)
 
 - ✅ Application **PWA** : manifeste, icônes 192/512 + maskable, service worker.
-- ✅ `manifest.webmanifest` complet : `name`, `short_name`, `start_url`, `scope`,
-  `display: standalone`, couleurs, `prefer_related_applications: false`.
+- ✅ `manifest.webmanifest` complet : `name`, `short_name`, `start_url: "./#/depositaire"`,
+  `scope: "./"`, `display: standalone`, couleurs, `prefer_related_applications: false`.
 - ✅ Service worker à la racine (`sw.js`) avec gestion hors-ligne.
 - ✅ `netlify.toml` : site statique sans build, en-têtes `manifest` et `assetlinks.json`.
 - ✅ Dossier `.well-known/` prêt pour le fichier `assetlinks.json`.
@@ -32,7 +32,7 @@ PWABuilder analyse une **URL publique**, pas un dossier local.
 2. Colle l'URL **racine** du site (ex. `https://kongo-nova-trans.netlify.app`), sans `#/...`.
 3. Clique sur **Start**.
 4. Contrôle le rapport :
-   - **Manifest** : OK
+   - **Manifest** : OK, avec `start_url` = `./#/depositaire`
    - **Service Worker** : OK
    - **HTTPS** : OK
    - **Icons** : 192 et 512 présents
@@ -81,8 +81,17 @@ la barre d'adresse restera visible.
 - **Sur le téléphone** : transfère l'APK, autorise « Installer des applications inconnues »
   pour le gestionnaire de fichiers, puis installe.
 - **Via USB (débogage)** : `adb install kongo-nova-trans.apk`.
-- Ouvre l'app : elle doit démarrer en plein écran, sans barre d'adresse.
-- Connecte-toi avec un compte patron : les données viennent de Supabase, comme sur le web.
+- Ouvre l'app : elle doit démarrer en plein écran, **directement sur « Connexion dépositaire »** (`#/depositaire`), sans barre d'adresse.
+- Le dépositaire saisit son identifiant et son code (les données viennent de Supabase, comme sur le web).
+
+## 6.1 Page de départ et accès à l'espace patron
+
+Une **seule APK / un seul manifeste** (`manifest.webmanifest`) :
+
+- **Départ** : `"start_url": "./#/depositaire"` → l'APK s'ouvre sur la connexion dépositaire.
+- Pour changer la page de départ plus tard, il suffit de modifier `start_url` dans `manifest.webmanifest` (ex. `"./"` pour `#/login`, ou `"./#/dashboard"`), puis **régénérer l'APK** : ce champ est figé dans l'APK à la génération.
+- **Accès discret au patron** : sur la page `#/depositaire`, clique **5 fois de suite sur le nom « Kongo Nova Trans »** (en moins de 2,5 s entre deux clics) → ouverture de `#/login` (email + mot de passe). Aucun lien visible ne révèle cet accès aux dépositaires.
+- Le lien web envoyé aux dépositaires reste `https://kongo-nova-trans.netlify.app/#/depositaire` + identifiant + code.
 
 ## 7. Publier sur Google Play (optionnel)
 
@@ -103,7 +112,9 @@ la barre d'adresse restera visible.
 | --- | --- |
 | La barre d'adresse reste visible | `assetlinks.json` absent/incorrect, mauvais `package_name`, empreinte qui ne correspond pas, ou fichier non déployé. |
 | `/.well-known/assetlinks.json` renvoie 404 | Le fichier n'est pas déployé (vérifier le dossier `.well-known` dans le dépôt) ou Netlify n'a pas redéployé. |
-| PWABuilder : « Manifest not found » | URL saisie avec `#/...` ou site non déployé ; utiliser l'URL racine. |
+| PWABuilder : « Manifest not found » | URL saisie avec `#/...` ou site non déployé ; utiliser l'URL racine `https://kongo-nova-trans.netlify.app`. |
+| L'APK s'ouvre sur `#/login` au lieu de `#/depositaire` | Ancien manifeste en cache ou APK généré avant la modification : vérifier `manifest.webmanifest` (`start_url: "./#/depositaire"`) puis régénérer l'APK. |
+| Comment accéder à l'espace patron depuis l'APK ? | Cliquer **5 fois de suite** sur « Kongo Nova Trans » sur la page `#/depositaire` → `#/login`. |
 | PWABuilder : « Icons missing » | Vérifier `icons/icon-192.png` et `icons/icon-512.png` accessibles en HTTPS. |
 | PWABuilder : « Failed. Status code 500 — Couldn't find a suitable base image » | **Bug côté PWABuilder** (service de génération d'images / DNS) depuis le 3/12/2026, même avec des icônes 512×512 et 1024×1024 valides. Ne pas modifier le manifeste. Réessayer plus tard, ou choisir la cible **Android** pour un APK. |
 | « App not installed » | Désinstaller l'ancienne version, vérifier la signature, ou réinstaller l'APK. |

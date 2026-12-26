@@ -16,7 +16,7 @@
 - **Utilisateurs** :
   - **Patron** : compte email + mot de passe → gère garage, dépositaires, véhicules, dépôts, sorties.
   - **Dépositaire** : pas de compte email → ouvre la **page de connexion dépositaire** `#/depositaire` (lien propre, sans token, analogue à `#/login` pour le patron), saisit lui-même son **identifiant** (token) + **code à 4–6 chiffres** transmis séparément par le patron, puis est dirigé vers son espace `#/join/<token>` (`depositor_login` vérifie le code, anti-brute-force 8 essais / 5 min). Le patron reçoit un message prêt à envoyer contenant **lien + identifiant + code** (code affiché une seule fois). La déconnexion ramène à `#/depositaire`. Les anciens liens `#/join/<token>?c=…` restent compatibles (écran « code d'accès » uniquement).
-  - ✅ **Après PWA install** : `#/depositaire` et `#/join/TOKEN` sont détectés au démarrage juste après la configuration Supabase (`js/app.js`, v22) → pas d'écran de connexion patron, ni pour le lien de connexion ni pour le lien direct.
+  - ✅ **APK / PWA (une seule application)** : `manifest.webmanifest` a `start_url: "./#/depositaire"` → l'APK s'ouvre directement sur la connexion dépositaire. **Accès discret au patron** : 5 clics rapides sur « Kongo Nova Trans » sur cette page → `#/login`. Pour changer la page de départ, modifier `start_url` puis régénérer l'APK. `#/depositaire` et `#/join/TOKEN` sont détectés au démarrage juste après la config Supabase (`js/app.js`).
 - **Devises** : **FC** et **USD**, totaux séparés (aucune conversion).
 - **Temps réel** : les dépôts/sorties apparaissent en direct chez le patron (Supabase Realtime).
 - **Interface & messages** : en français.
@@ -64,7 +64,7 @@ Puis ouvrir **http://localhost:5173** dans le navigateur.
 
 ```
 index.html                 Point d'entrée, importe les modules, charge vendor/supabase.js
-manifest.webmanifest       Manifeste PWA (nom, icônes, thème)
+manifest.webmanifest       Manifeste PWA (start_url "./#/depositaire", nom, icônes, thème)
 styles.css                 Tous les styles (responsive mobile/desktop)
 sw.js                      Service worker (réseau d'abord, VERSION à incrémenter)
 netlify.toml               Config Netlify : publish "." + aucune commande de build
@@ -142,7 +142,7 @@ C'est pourquoi `supabase/upgrade/` contient 10 fichiers séparés.
 
 - Rester cohérent avec le style existant (modules ES, noms en camelCase, UI en français).
 - **Toute modification d'un fichier client** → incrémenter `VERSION` dans `sw.js`
-  (actuellement `kongo-nova-trans-v24`), sinon une ancienne version peut rester en cache.
+  (actuellement `kongo-nova-trans-v26`), sinon une ancienne version peut rester en cache.
 - Ne jamais exposer la clé `service_role` côté client.
 - Les montants : toujours séparer FC et USD, jamais de conversion.
 - Tester sur mobile (responsive) et vérifier la console (aucune erreur).
@@ -187,6 +187,9 @@ C'est pourquoi `supabase/upgrade/` contient 10 fichiers séparés.
 - **Durcissement sécurité** (voir §12) : codes d'accès **hachés**, sessions **7 jours**,
   bouton **« Déconnecter tous les appareils »**, **journal d'activité** dans Réglages,
   en-têtes **CSP + HSTS**. SQL : `supabase/upgrade-security/01…23`.
+
+### Dernières actions (26/12/2026)
+- **Une seule APK, départ `#/depositaire`** : `manifest.webmanifest` → `start_url: "./#/depositaire"`, raccourcis retirés. L'entrée dédiée (`depositaire.html`, `manifest-depositaire.webmanifest`) a été supprimée ; `.well-known/assetlinks.json` revient à une seule entrée. **Accès patron discret** : 5 clics rapides sur « Kongo Nova Trans » sur `#/depositaire` → `#/login` (plus de lien visible). `sw.js` → `kongo-nova-trans-v26`. Guide : `PWABUILDER.md`.
 
 ### Dernières actions (25/12/2026, suite)
 - **Lien dépositaire propre** : `depositorLoginUrl()` renvoie `https://kongo-nova-trans.netlify.app/#/depositaire` (sans `?c=` ni token). L'identifiant et le code sont transmis séparément dans le message WhatsApp.
@@ -312,6 +315,8 @@ Préparé pour PWABuilder (guide complet : `PWABUILDER.md`).
 | Netlify : « Build script returned non-zero » | Build command doit être **vide** (`netlify.toml` le force). |
 | Netlify : « Page not found » | Publish directory doit être `.`. |
 | APK avec barre d'adresse | `assetlinks.json` absent/incorrect, mauvais `package_name` ou empreinte SHA-256. Voir `PWABUILDER.md`. |
+| Comment ouvrir l'espace patron depuis l'APK / `#/depositaire` ? | Cliquer **5 fois de suite** sur « Kongo Nova Trans » (moins de 2,5 s entre deux clics) → `#/login`. |
+| L'APK s'ouvre sur `#/login` au lieu de `#/depositaire` | `start_url` de `manifest.webmanifest` à `"./#/depositaire"` puis **régénérer l'APK** (valeur figée à la génération). |
 | Page dépositaire : « Identifiant invalide » | L'identifiant est un UUID (ex. `a1b2c3d4-…`) à copier depuis le message du patron, pas le nom ni le code. |
 | Le lien dépositaire ouvre la configuration | Lien ancien : utiliser le nouveau lien de connexion `#/depositaire?c=…` (envoyé depuis la modale « Identifiants du dépositaire »). |
 | Après PWA install (écran d'accueil) | L'utilisateur voit l'écran de connexion au lieu de son espace dépositaire. | Le hash `#/join/TOKEN` est perdu lors de l'installation. | ✅ **Corrigé** : le `boot()` vérifie maintenant `#/join/TOKEN` juste après la config Supabase (modif `js/app.js` fin 12/2026). Regénérer le lien si nécessaire. |

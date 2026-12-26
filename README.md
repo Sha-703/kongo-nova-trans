@@ -173,6 +173,8 @@ L'application s'ouvre alors en plein écran, comme une application native. Le mo
 4. Enregistre : le mouvement apparaît aussitôt chez le patron.
 5. Consulte son solde (dépôts − sorties) et ses derniers mouvements, puis peut se déconnecter.
 
+> **Accès patron depuis l'APK / `#/depositaire`** : cliquer **5 fois de suite** sur « Kongo Nova Trans » (en haut de la page) ouvre la connexion patron `#/login`.
+
 ### Super-administrateur (plateforme)
 
 Réservé au propriétaire de l'application (pas au patron d'un garage).

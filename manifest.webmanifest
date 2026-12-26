@@ -5,7 +5,7 @@
   "lang": "fr",
   "dir": "ltr",
   "id": "./",
-  "start_url": "./",
+  "start_url": "./#/depositaire",
   "scope": "./",
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui"],
@@ -35,18 +35,5 @@
       "purpose": "maskable"
     }
   ],
-  "shortcuts": [
-    {
-      "name": "Nouveau dépôt",
-      "short_name": "Dépôt",
-      "url": "./#/dashboard?action=deposit",
-      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }]
-    },
-    {
-      "name": "Dépositaires",
-      "short_name": "Dépositaires",
-      "url": "./#/depositors",
-      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }]
-    }
-  ]
+  "shortcuts": []
 }
