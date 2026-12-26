@@ -173,13 +173,13 @@ L'application s'ouvre alors en plein écran, comme une application native. Le mo
 4. Enregistre : le mouvement apparaît aussitôt chez le patron.
 5. Consulte son solde (dépôts − sorties) et ses derniers mouvements, puis peut se déconnecter.
 
-> **Accès patron depuis l'APK / `#/depositaire`** : cliquer **5 fois de suite** sur « Kongo Nova Trans » (en haut de la page) ouvre la connexion patron `#/login`.
+> **Page principale** : la racine du site (`https://kongo-nova-trans.netlify.app/`) affiche directement la connexion dépositaire. **Accès patron** : **Ctrl + Espace** (ou 5 clics rapides sur « Kongo Nova Trans ») → `#/login`. Toutes les déconnexions ramènent à la page principale.
 
 ### Super-administrateur (plateforme)
 
 Réservé au propriétaire de l'application (pas au patron d'un garage).
 
-1. Depuis la page de connexion, appuie sur **Ctrl + Espace** (ou ouvre `#/superadmin`).
+1. Depuis `#/login`, appuie sur **Ctrl + Espace** (ou ouvre `#/superadmin`).
 2. Connecte-toi avec un compte dont l'email figure dans la table `public.platform_admins`.
 3. La console affiche **tous les garages**, les totaux de la plateforme (FC et USD séparés),
    une recherche, et le détail de chaque garage (dépositaires, véhicules, derniers mouvements).

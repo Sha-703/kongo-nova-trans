@@ -16,7 +16,7 @@
 - **Utilisateurs** :
   - **Patron** : compte email + mot de passe → gère garage, dépositaires, véhicules, dépôts, sorties.
   - **Dépositaire** : pas de compte email → ouvre la **page de connexion dépositaire** `#/depositaire` (lien propre, sans token, analogue à `#/login` pour le patron), saisit lui-même son **identifiant** (token) + **code à 4–6 chiffres** transmis séparément par le patron, puis est dirigé vers son espace `#/join/<token>` (`depositor_login` vérifie le code, anti-brute-force 8 essais / 5 min). Le patron reçoit un message prêt à envoyer contenant **lien + identifiant + code** (code affiché une seule fois). La déconnexion ramène à `#/depositaire`. Les anciens liens `#/join/<token>?c=…` restent compatibles (écran « code d'accès » uniquement).
-  - ✅ **APK / PWA (une seule application)** : `manifest.webmanifest` a `start_url: "./#/depositaire"` → l'APK s'ouvre directement sur la connexion dépositaire. **Accès discret au patron** : 5 clics rapides sur « Kongo Nova Trans » sur cette page → `#/login`. Pour changer la page de départ, modifier `start_url` puis régénérer l'APK. `#/depositaire` et `#/join/TOKEN` sont détectés au démarrage juste après la config Supabase (`js/app.js`).
+  - ✅ **Page principale / APK / PWA (une seule application)** : la racine du site (`https://kongo-nova-trans.netlify.app/`) et `manifest.webmanifest` (`start_url: "./#/depositaire"`) affichent directement la **connexion dépositaire**. **Accès patron** : **Ctrl + Espace** (ou 5 clics rapides sur « Kongo Nova Trans ») → `#/login`. Depuis `#/login`, **Ctrl + Espace** ouvre la console superadmin `#/superadmin`. Toutes les déconnexions ramènent à la page principale `#/depositaire`. Pour changer la page de départ de l'APK, modifier `start_url` puis régénérer l'APK.
 - **Devises** : **FC** et **USD**, totaux séparés (aucune conversion).
 - **Temps réel** : les dépôts/sorties apparaissent en direct chez le patron (Supabase Realtime).
 - **Interface & messages** : en français.
@@ -54,8 +54,9 @@ Puis ouvrir **http://localhost:5173** dans le navigateur.
 - Routage par **hash** : `#/dashboard`, `#/depositors`, `#/vehicles`, `#/history`,
   `#/settings`, `#/login`, `#/signup`, `#/depositaire`, `#/join/<token>`, `#/setup`, `#/superadmin`.
   → **Aucune règle de réécriture serveur** n'est nécessaire.
-- **Console superadmin** : `#/superadmin` ou raccourci **Ctrl + Espace** depuis la
-  page de connexion. Le compte doit figurer dans `public.platform_admins`.
+- **Console superadmin** : `#/superadmin` ou raccourci **Ctrl + Espace** depuis `#/login`
+  (depuis la page principale / `#/depositaire`, **Ctrl + Espace** ouvre `#/login`).
+  Le compte doit figurer dans `public.platform_admins`.
 - Pas de Node.js ni Python requis.
 
 ---
@@ -142,7 +143,7 @@ C'est pourquoi `supabase/upgrade/` contient 10 fichiers séparés.
 
 - Rester cohérent avec le style existant (modules ES, noms en camelCase, UI en français).
 - **Toute modification d'un fichier client** → incrémenter `VERSION` dans `sw.js`
-  (actuellement `kongo-nova-trans-v26`), sinon une ancienne version peut rester en cache.
+  (actuellement `kongo-nova-trans-v27`), sinon une ancienne version peut rester en cache.
 - Ne jamais exposer la clé `service_role` côté client.
 - Les montants : toujours séparer FC et USD, jamais de conversion.
 - Tester sur mobile (responsive) et vérifier la console (aucune erreur).
@@ -187,6 +188,9 @@ C'est pourquoi `supabase/upgrade/` contient 10 fichiers séparés.
 - **Durcissement sécurité** (voir §12) : codes d'accès **hachés**, sessions **7 jours**,
   bouton **« Déconnecter tous les appareils »**, **journal d'activité** dans Réglages,
   en-têtes **CSP + HSTS**. SQL : `supabase/upgrade-security/01…23`.
+
+### Dernières actions (26/12/2026, suite)
+- **Page principale = connexion dépositaire** : la racine `/` affiche `renderDepositorLogin` (sans session). **Ctrl + Espace** depuis `/` ou `#/depositaire` → `#/login` (patron) ; depuis `#/login` / `#/signup` → `#/superadmin` (comportement conservé). Les 5 clics sur « Kongo Nova Trans » restent actifs. Toutes les déconnexions (patron, dépositaire, superadmin, onboarding, erreur de démarrage) ramènent à `#/depositaire`. `sw.js` → `kongo-nova-trans-v27`.
 
 ### Dernières actions (26/12/2026)
 - **Une seule APK, départ `#/depositaire`** : `manifest.webmanifest` → `start_url: "./#/depositaire"`, raccourcis retirés. L'entrée dédiée (`depositaire.html`, `manifest-depositaire.webmanifest`) a été supprimée ; `.well-known/assetlinks.json` revient à une seule entrée. **Accès patron discret** : 5 clics rapides sur « Kongo Nova Trans » sur `#/depositaire` → `#/login` (plus de lien visible). `sw.js` → `kongo-nova-trans-v26`. Guide : `PWABUILDER.md`.
@@ -321,7 +325,7 @@ Préparé pour PWABuilder (guide complet : `PWABUILDER.md`).
 | Le lien dépositaire ouvre la configuration | Lien ancien : utiliser le nouveau lien de connexion `#/depositaire?c=…` (envoyé depuis la modale « Identifiants du dépositaire »). |
 | Après PWA install (écran d'accueil) | L'utilisateur voit l'écran de connexion au lieu de son espace dépositaire. | Le hash `#/join/TOKEN` est perdu lors de l'installation. | ✅ **Corrigé** : le `boot()` vérifie maintenant `#/join/TOKEN` juste après la config Supabase (modif `js/app.js` fin 12/2026). Regénérer le lien si nécessaire. |
 | Supabase gratuit en pause | Rouvrir le tableau de bord Supabase (pause après ~7 j d'inactivité). |
-| Ctrl + Espace n'ouvre rien | Être sur `#/login` ou `#/signup` ; sinon ouvrir directement `#/superadmin`. |
+| Ctrl + Espace n'ouvre pas le login patron | Être sur la page principale `/` ou `#/depositaire`. Depuis `#/login` / `#/signup`, Ctrl + Espace ouvre `#/superadmin` ; sinon ouvrir l'URL directement. |
 | Superadmin : « Accès refusé » | Exécuter `supabase/superadmin/01…21` puis ajouter l'email dans `platform_admins` (fichier 08). |
 | Superadmin : « Accès réservé au super-administrateur » | Le compte connecté n'est pas dans `platform_admins`. |
 | « Could not find the column 'vehicle_id' » / erreur à la création d'un dépositaire | Exécuter `supabase/upgrade-vehicle-link/01…15` dans l'ordre (une instruction par fichier). |

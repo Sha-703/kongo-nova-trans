@@ -1,5 +1,5 @@
 /* Kongo Nova Trans — console superadmin (plateforme)
-   Accès : depuis la page de connexion, Ctrl + Espace (ou #/superadmin).
+   Accès : depuis #/login, Ctrl + Espace (ou #/superadmin).
    Toutes les données passent par des RPC SECURITY DEFINER qui vérifient
    que l'utilisateur connecté figure dans public.platform_admins. */
 
@@ -221,7 +221,7 @@ function renderDenied(app, message) {
   if (btn) {
     btn.addEventListener('click', async () => {
       await safeSignOut();
-      location.hash = '#/login';
+      location.hash = '#/depositaire';
     });
   }
 }
@@ -317,9 +317,9 @@ function paint() {
   app.querySelector('[data-admins]')?.addEventListener('click', () => openAdmins());
   app.querySelector('[data-system]')?.addEventListener('click', () => openSystem());
   app.querySelector('[data-logout]')?.addEventListener('click', async () => {
-    try { await db().auth.signOut(); } catch { /* noop */ }
+    await safeSignOut();
     toast('Déconnecté.');
-    location.hash = '#/login';
+    location.hash = '#/depositaire';
   });
 
   const search = app.querySelector('#sa-search');

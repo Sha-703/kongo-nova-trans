@@ -389,7 +389,7 @@ export function renderOnboarding(app, user) {
   app.querySelector('#ob-logout').addEventListener('click', async (e) => {
     e.preventDefault();
     await safeSignOut();
-    location.hash = '#/login';
+    location.hash = '#/depositaire';
   });
 
   form.addEventListener('submit', async (e) => {
@@ -536,7 +536,7 @@ function renderFatal(app, error) {
   });
   app.querySelector('#fatal-logout').addEventListener('click', async () => {
     await safeSignOut();
-    location.hash = '#/login';
+    location.hash = '#/depositaire';
   });
 }
 
@@ -2119,9 +2119,9 @@ async function signout() {
   };
   historyFilter = { q: '', currency: 'all', period: 'all', kind: 'all' };
   rootEl = null;
-  if (location.hash === '#/login') {
+  if (location.hash === '#/depositaire') {
     window.dispatchEvent(new HashChangeEvent('hashchange'));
   } else {
-    location.hash = '#/login';
+    location.hash = '#/depositaire';
   }
 }

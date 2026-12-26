@@ -1,7 +1,8 @@
 # Console superadmin — installation
 
-La console est accessible depuis la page de connexion avec **Ctrl + Espace**, ou
-directement par l’adresse `#/superadmin`.
+La console est accessible depuis `#/login` avec **Ctrl + Espace**, ou
+directement par l’adresse `#/superadmin`. (Depuis la page principale / `#/depositaire`,
+**Ctrl + Espace** ouvre `#/login`.)
 
 Elle est protégée par la table `public.platform_admins` : même si quelqu’un connaît
 l’adresse, il ne verra rien sans un compte autorisé.
@@ -63,7 +64,7 @@ l’utilisateur correspondant dans `platform_admins`.
 
 ## 3. Se connecter
 
-1. Va sur la page de connexion normale.
+1. Va sur `#/login` (depuis la page principale, **Ctrl + Espace** ou 5 clics sur « Kongo Nova Trans »).
 2. Appuie sur **Ctrl + Espace** (ou ouvre `#/superadmin`).
 3. Connecte-toi avec l’email autorisé.
 4. La console affiche tous les garages, les totaux de la plateforme et le détail de
@@ -82,4 +83,4 @@ l’utilisateur correspondant dans `platform_admins`.
 | `Could not find the function public.platform_is_admin` | Les scripts 04 à 07 n’ont pas été exécutés. |
 | `Accès refusé` | Le compte connecté n’est pas dans `platform_admins` (script 08). |
 | `Accès réservé au super-administrateur` | Même cause : compte non autorisé. |
-| Ctrl + Espace ne fait rien | Être sur `#/login` ou `#/signup`, ou ouvrir `#/superadmin`. |
+| Ctrl + Espace n'ouvre pas la console | Être sur `#/login` ou `#/signup` (depuis `/` ou `#/depositaire`, il ouvre `#/login`), ou ouvrir `#/superadmin`. |

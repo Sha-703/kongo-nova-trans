@@ -134,6 +134,12 @@ async function boot() {
 
   if (!session) {
     tenantCache = null;
+    // Page principale = connexion dépositaire ; le login patron s'ouvre par
+    // Ctrl + Espace (ou 5 clics sur le nom de l'application).
+    if (!path.length) {
+      renderDepositorLogin(app);
+      return;
+    }
     renderAuth(app, path[0] === 'signup' ? 'signup' : 'login');
     return;
   }
@@ -299,7 +305,7 @@ function renderBootError(target, error) {
   target.querySelector('#boot-retry').addEventListener('click', () => runBoot());
   target.querySelector('#boot-logout').addEventListener('click', async () => {
     await safeSignOut();
-    location.hash = '#/login';
+    location.hash = '#/depositaire';
     runBoot();
   });
 }
@@ -319,13 +325,19 @@ async function runBoot() {
 
 window.addEventListener('hashchange', () => runBoot());
 
-// Raccourci superadmin depuis la page de connexion : Ctrl + Espace.
+// Ctrl + Espace :
+//  - depuis la page principale / #/depositaire → connexion patron (#/login)
+//  - depuis #/login ou #/signup → console superadmin (#/superadmin)
 window.addEventListener('keydown', (event) => {
   if (!event.ctrlKey || (event.code !== 'Space' && event.key !== ' ' && event.key !== 'Spacebar')) return;
 
   const hash = location.hash.replace(/^#\/?/, '');
-  const onLogin = !hash || hash.startsWith('login') || hash.startsWith('signup');
-  if (!onLogin) return;
+  if (!hash || hash.startsWith('depositaire')) {
+    event.preventDefault();
+    location.hash = '#/login';
+    return;
+  }
+  if (!hash.startsWith('login') && !hash.startsWith('signup')) return;
 
   event.preventDefault();
   location.hash = '#/superadmin';
